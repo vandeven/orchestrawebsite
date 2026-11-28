@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       # The adapter tests of the Firestore stores run against the real emulator (ARC-6). It is the
       # same image and digest as scripts/firestore-emulator.sh.
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
           cache: maven
       - name: Package the application
         run: ./mvnw -B -ntp -DskipTests package

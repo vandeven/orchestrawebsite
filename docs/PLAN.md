@@ -111,7 +111,7 @@ Every action that deletes or removes something always needs a confirmation step 
 - **Documentation:** a README explains how to run, test and deploy. The documents in `docs/` are the living specification, and decisions are recorded in the [status log](#status-log).
 
 ### Technology stack
-- **Language and framework:** Java 21 with Quarkus, built with Maven (chosen for now). Quarkus starts quickly, which fits scale-to-zero on Cloud Run; a GraalVM native image is only considered if the cold start turns out to be too slow.
+- **Language and framework:** Java 25 with Quarkus, built with Maven (chosen for now). Quarkus starts quickly, which fits scale-to-zero on Cloud Run; a GraalVM native image is only considered if the cold start turns out to be too slow.
 - **Pages:** server-side rendering with Qute templates, plain HTML and CSS, and vanilla JavaScript (see below).
 - **Data and files:** Firestore (users, sessions, texts, songs) and Cloud Storage through the Google Cloud Java client libraries.
 - **Passwords:** hashed in our own code with Argon2id, a unique salt and a pepper (see [login](login.md)).
@@ -283,7 +283,7 @@ Draft
 
 ## Open questions
 
-- Tech stack: Java 21, Quarkus and Maven (chosen for now, see Technology stack). No external CMS.
+- Tech stack: Java 25, Quarkus and Maven (chosen for now, see Technology stack). No external CMS.
 - Hosting: Google Cloud Run (decided). Database: Cloud Firestore, native mode (decided). Region: `europe-west4` (decided). CI/CD: GitHub Actions (decided)
 - Authentication: users log in with an email address and password, and admins create accounts (decided, see [user management](user-management.md)). Decided: the website manages accounts and password hashing itself (Argon2id, salt and pepper), with no external authentication provider.
 - Analytics: none for now (the cookies page says the website sets no analytics cookies). Adding analytics requires updating the [legal pages](legal-pages.md) first.
@@ -383,3 +383,4 @@ Draft
 - **2026-11-24**: Style sheets, scripts and the icon are linked with the version of the build (`?v=...`), so browsers never keep an old file after a deployment.
 - **2026-11-24**: Phase 2, slice 5: the image library and images in the editor. Admins add images in the edit pages: the browser makes them smaller and removes location data, sends them straight to the public images bucket with a signed address, and the server checks the file by its content (type, size, pixels) and deletes it again when it is not an acceptable image. The library shows thumbnails, unused images and which texts use an image; deleting asks first and is for good. The editor has an Image button with description, size and alignment. The Content-Security-Policy now allows exactly the images bucket. Never run against the real Cloud Storage yet: try it by hand after the deployment.
 - **2026-11-24**: Phase 3: the songs component and the member page. Admins add songs, archive and unarchive them, delete them (with a confirmation), and add, rename and remove files of three types. Files go straight from the browser to the private bucket with a signed address, and the server looks at each file by its content before it is used, deleting it again if it is not what it says. Members see the active songs, download files and play recordings through short-lived signed addresses; archived songs give nothing at all, not even to someone who knows a file ID. The Content-Security-Policy now allows audio from and uploads to the files bucket. Never run against the real Cloud Storage yet.
+- **2026-11-28**: Moved the whole project from Java 21 to Java 25 (pom and Enforcer, CI, security and deploy workflows, Docker image), so the tests and production run on the same Java.

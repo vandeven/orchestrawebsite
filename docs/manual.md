@@ -217,7 +217,7 @@ When the domain exists:
 ## Part B: Developing (developer)
 
 ### B1. What you need
-- **Git**, **Java 21 or newer** (the code is built for Java 21; for example Temurin 21), and a browser. The Maven wrapper downloads Maven itself: use `./mvnw` in a Unix shell (Git Bash on Windows) or `mvnw.cmd` in PowerShell.
+- **Git**, **Java 25 or newer** (the code is built for Java 25; for example Temurin 25), and a browser. The Maven wrapper downloads Maven itself: use `./mvnw` in a Unix shell (Git Bash on Windows) or `mvnw.cmd` in PowerShell.
 - **Docker**, only to build and try the container image (B3).
 - **OpenTofu 1.13** and the **Google Cloud CLI**, only for `infra/` (A2, A3).
 - Docker also starts the **Firestore emulator** that the adapter tests of the stores use (B3). There is no Cloud Storage emulator yet. Development and most tests use in-memory stores, so the emulator is only needed for `FirestoreStoresTest`.
@@ -291,10 +291,10 @@ On Windows use the full path, for example `"C:\Program Files\Google\Chrome\Appli
 ### B10. Tool versions (where they are pinned)
 | Tool | Version | Pinned in |
 |------|---------|-----------|
-| Java (target) | 21 | `pom.xml` (`maven.compiler.release`) |
+| Java (target) | 25 | `pom.xml` (`maven.compiler.release`) |
 | Quarkus | 3.39.5 | `pom.xml` (the Quarkus platform) |
 | Maven | the wrapper's | `.mvn/wrapper/maven-wrapper.properties` |
-| Container base image | Temurin 21 JRE on Alpine, by digest | `Dockerfile` |
+| Container base image | Temurin 25 JRE on Alpine, by digest | `Dockerfile` |
 | Firestore emulator image | by digest | `scripts/firestore-emulator.sh` |
 | Google Cloud client libraries | BOM 26.94.0 | `pom.xml` |
 | OpenTofu | 1.13 (at least 1.13.0, below 1.14) | `infra/versions.tf` |
