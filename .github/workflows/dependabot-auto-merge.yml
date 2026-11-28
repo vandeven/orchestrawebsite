@@ -2,7 +2,9 @@
 # only after every required check has passed and the branch protection rules are met (UPD-7, UPD-8).
 name: Dependabot auto-merge
 
-on: pull_request_target
+# Uses the plain pull_request trigger: GitHub restricts pull_request_target on public repositories
+# from 2026-12-02, and this workflow never needs to run code from the pull request.
+on: pull_request
 
 permissions:
   contents: read
