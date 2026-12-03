@@ -10,7 +10,7 @@ Status values: **Done** (implemented and tested), **Partial** (some of the requi
 
 | Item | Requirements | Status | Where | Tests |
 |------|--------------|--------|-------|-------|
-| Skeleton application: Quarkus 3.39.5, Java 25 target, Maven wrapper, Qute, health check, JSON logs | HOS-1, HOS-32 (health check), LGG-1, SEC-20 (partly) | Partial | `pom.xml`, `application.properties`, `platform/web/PageResource` | `PageResourceTest` |
+| Skeleton application: Quarkus 4.0.1, Java 25 target, Maven wrapper, Qute, health check, JSON logs | HOS-1, HOS-32 (health check), LGG-1, SEC-20 (partly) | Partial | `pom.xml`, `application.properties`, `platform/web/PageResource` | `PageResourceTest` |
 | Placeholder home page with the name from configuration | DES-1 (partly) | Partial | `website.name` in `application.properties`, `templates/site/placeholder.html` | `PageResourceTest` |
 | Build checks: Spotless (google-java-format AOSP), JaCoCo with at least 80% lines, Maven Enforcer | Plan: Maintainability, SEC (pinned versions) | Done | `pom.xml`, `.editorconfig` | The build itself; the coverage and formatting failures were tried by hand |
 | First architecture rule: `platform` depends on no other component | ARC-4 | Partial | `ArchitectureTest` | `ArchitectureTest` |
@@ -404,7 +404,7 @@ The seed command.
 ## Decisions and differences from the documents
 
 - **Java version:** the code, the build, CI, the pipeline and the container image all use Java 25 (`maven.compiler.release` 25; the Enforcer requires 25 or newer). Moved from 21 on 2026-11-28.
-- **Quarkus version:** 3.39.5, the latest stable release. Quarkus 4 was still a release candidate.
+- **Quarkus version:** 4.0.1 since 2026-12-03 (before: 3.x). The only code change for 4: `@DefaultBean` (deprecated for removal) became the CDI 5 `@Reserve` with `@Priority(1)` in `ClockProducer` and `AnonymousVisitorAccess`; without the priority a reserve bean is off, and only the production build (not the tests) noticed.
 - **Filters:** the request ID and security headers are Vert.x filters registered through the `Filters` event, not JAX-RS filters, so they also cover 404s, the health check and static files.
 - **Error pages live in `platform`:** the [architecture](architecture.md) listed the error pages under `site`, but `site` depends on `platform` and the one error mapper (ARC-8) must render them, so the mapper and the error page template are in `platform`. The architecture document was updated to say so.
 - **Error types:** the five expected errors are defined once in `platform.api` for all components to use. Components may add their own subclasses of `ApplicationError` in their own `api`. The message of an error is for the log only.

@@ -292,7 +292,7 @@ On Windows use the full path, for example `"C:\Program Files\Google\Chrome\Appli
 | Tool | Version | Pinned in |
 |------|---------|-----------|
 | Java (target) | 25 | `pom.xml` (`maven.compiler.release`) |
-| Quarkus | 3.39.5 | `pom.xml` (the Quarkus platform) |
+| Quarkus | 4.0.1 | `pom.xml` (the Quarkus platform) |
 | Maven | the wrapper's | `.mvn/wrapper/maven-wrapper.properties` |
 | Container base image | Temurin 25 JRE on Alpine, by digest | `Dockerfile` |
 | Firestore emulator image | by digest | `scripts/firestore-emulator.sh` |
