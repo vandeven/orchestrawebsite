@@ -35,6 +35,11 @@ infra/.terraform/
 *.tfplan
 tfplan
 errored_test.tfstate
+# Personal details for a local tofu plan (alert, master and sender address, billing account): the
+# repository is public. infra/tests/static-policies.sh also fails if such a file is ever committed.
+*.auto.tfvars
+*.auto.tfvars.json
+!personal.auto.tfvars.example
 
 # OpenTofu
 infra/plan.out

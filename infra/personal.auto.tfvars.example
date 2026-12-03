@@ -1,0 +1,8 @@
+# Copy to personal.auto.tfvars (git-ignored) and fill in. OpenTofu reads it by itself for a local
+# plan or apply. The repository is public: never commit the copy (infra/tests/static-policies.sh
+# fails if one is committed). Use the same values as the GitHub secrets with the same names.
+
+alert_email         = "you@example.org"      # where alerts go (LGG-16)
+master_email        = "master@example.org"   # the master account (USR-14)
+mail_sender_address = "you@example.org"      # the verified Brevo sender (HOS-21)
+billing_account_id  = "012345-6789AB-CDEF01" # from: gcloud billing accounts list

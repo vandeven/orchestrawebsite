@@ -15,14 +15,13 @@ All Google Cloud resources of the website are defined here (see [infrastructure]
 
 ## What is not in the files: your details
 
-The repository is public, so personal details are given through the environment:
+The repository is public, so personal details are not in the committed files. Locally they are in `personal.auto.tfvars`, which is git-ignored and read by OpenTofu by itself:
 
 ```
-export TF_VAR_alert_email="you@example.org"          # where alerts go
-export TF_VAR_master_email="master@example.org"      # the master account (USR-14)
-export TF_VAR_mail_sender_address="you@example.org"  # the verified Brevo sender (HOS-21)
-export TF_VAR_billing_account_id="012345-6789AB-CDEF01"   # gcloud billing accounts list
+cp personal.auto.tfvars.example personal.auto.tfvars   # then fill in the four values
 ```
+
+`tests/static-policies.sh` fails if a `*.auto.tfvars` file is ever committed. `TF_VAR_...` environment variables still work, but the file wins over them.
 
 For the GitHub pipeline the same four are repository **secrets** named `TF_VAR_ALERT_EMAIL`, `TF_VAR_MASTER_EMAIL`, `TF_VAR_MAIL_SENDER_ADDRESS` and `TF_VAR_BILLING_ACCOUNT_ID`.
 
