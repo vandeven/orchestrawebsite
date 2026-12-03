@@ -9,6 +9,13 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 files=$(find "$dir" -maxdepth 1 -name '*.tf')
 
+# Personal details stay out of the public repository: no committed *.auto.tfvars (the local file
+# with the alert, master and sender address and the billing account is git-ignored)
+if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  committed=$(git -C "$dir" ls-files -- '*.auto.tfvars' '*.auto.tfvars.json')
+  [ -z "$committed" ] || fail "a file with personal details is committed: $committed"
+fi
+
 # No service account keys: nothing in the project can create one (HRD-12)
 if grep -nE 'google_service_account_key' $files; then fail "a service account key is defined"; fi
 

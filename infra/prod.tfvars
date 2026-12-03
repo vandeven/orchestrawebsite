@@ -1,7 +1,8 @@
 # The settings of the one environment, production (INF-10). Nothing here is secret.
-# Personal details are NOT in this file because the repository is public. Give them through the
-# environment instead (see README.md): TF_VAR_alert_email, TF_VAR_master_email,
-# TF_VAR_mail_sender_address and TF_VAR_billing_account_id.
+# Personal details are NOT in this file because the repository is public. Give them in the
+# git-ignored infra/personal.auto.tfvars (copy personal.auto.tfvars.example) or, in the pipeline, the
+# GitHub secrets TF_VAR_ALERT_EMAIL, TF_VAR_MASTER_EMAIL, TF_VAR_MAIL_SENDER_ADDRESS and
+# TF_VAR_BILLING_ACCOUNT_ID.
 
 project_id           = "orchestrawebsite"
 region               = "europe-west4"

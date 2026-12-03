@@ -106,13 +106,13 @@ The last command must show `europe-west4`, `versioning: enabled: true`, `uniform
 
 2. **Install OpenTofu 1.13** (the version is pinned in `infra/versions.tf`): <https://opentofu.org/docs/intro/install/>. Check with `tofu version`; it must say 1.13.x. An old install (for example 1.8 alpha) is rejected with "Unsupported OpenTofu Core version": install the right one, open a **new** terminal (the old one keeps the old PATH) and check `where tofu`. Also run `gcloud auth application-default login` once: without it `init` says "could not find default credentials".
 
-3. **Give the details that are not in the public repository** through the environment. They are not secrets, but they are personal, so they are not in the files. In `cmd` write `set TF_VAR_alert_email=you@example.org` (no quotes, no spaces around `=`); in PowerShell `$env:TF_VAR_alert_email = "you@example.org"`. They only last for that window, so run `tofu` from the same one.
+3. **Give the details that are not in the public repository.** They are not secrets, but they are personal, so they are not in the committed files. Put them in your own copy of the example file, once:
 ```
-export TF_VAR_alert_email="you@example.org"                  # where alerts go (LGG-16)
-export TF_VAR_master_email="master@example.org"              # the master account (USR-14)
-export TF_VAR_mail_sender_address="you@example.org"          # the verified Brevo sender (HOS-21)
-export TF_VAR_billing_account_id="012345-6789AB-CDEF01"      # from: gcloud billing accounts list
+cd infra
+copy personal.auto.tfvars.example personal.auto.tfvars      # Git Bash: cp personal.auto.tfvars.example personal.auto.tfvars
 ```
+Fill in the four values in `infra/personal.auto.tfvars`. OpenTofu reads a file ending in `.auto.tfvars` by itself, so `tofu plan -var-file=prod.tfvars` needs nothing more, in any window. The file is git-ignored, and `infra/tests/static-policies.sh` (run in CI) fails if a `*.auto.tfvars` file is ever committed. Check with `git status`: the file must **not** be listed. Use the same values as the GitHub secrets `TF_VAR_ALERT_EMAIL`, `TF_VAR_MASTER_EMAIL`, `TF_VAR_MAIL_SENDER_ADDRESS` and `TF_VAR_BILLING_ACCOUNT_ID` (A4), otherwise the plan shows a change. The file wins over `TF_VAR_...` environment variables, so remove old `set`/`setx` values or keep them equal.
+
 Your own Google account must be an **owner of the project** and **billing administrator of the billing account** (the budget lives on the billing account).
 
 4. **Look before you apply.** `plan` changes nothing:
