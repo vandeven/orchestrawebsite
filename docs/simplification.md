@@ -234,6 +234,13 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 - Quarkus 4 ships Jackson 3. The JSON reader wraps a broken document in a `400` and passes a value of the wrong kind on as it is; `ErrorMapper` turns both into `{"error": "The request is not valid"}` for every JSON endpoint, so the upload scripts keep showing a message. `SongPagesTest` got one case for a value of the wrong kind.
 - `UploadResponse` copies its header map (SpotBugs).
 
+**As built, part 2: `accounts` (2026-12-04).**
+- The login and recovery pages are public, so the filter could not tell them apart by `@Access`. A marker annotation `@NoStore` in `platform.api.pages` (on `LoginResource` and `RecoveryResource`) makes `PrivateCacheFilter` send `no-store` for them. For an anonymous visitor the header stays exactly `no-store`, as before; a logged-in visitor gets `private, no-store` everywhere.
+- Template files with a hyphen (`forgot-password`, `set-password`, `recovery-invalid`, `user-confirm`) use `@CheckedTemplate(defaultName = HYPHENATED_ELEMENT_NAME)` with records named `forgotPassword` and so on.
+- `Referrer-Policy: no-referrer` on the recovery pages (HRD-2) is still added by `RecoveryResource`, in one helper; cookies are added to a `Pages.seeOther` response with `Response.fromResponse`.
+- The user confirmation page no longer gets the user's address as a separate value: the template never used it (the text names the user).
+- No accounts test changed.
+
 ## Later
 The smaller findings of the review are planned separately, after SIM-8:
 - `SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.
@@ -245,4 +252,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts and `songs` done, `accounts`, `content` and `site` to do.
+Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts, `songs` and `accounts` done, `content` and `site` to do.

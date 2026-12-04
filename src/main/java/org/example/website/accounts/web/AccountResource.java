@@ -1,7 +1,7 @@
 package org.example.website.accounts.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -25,6 +25,7 @@ import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.request.ClientAddress;
 import org.jboss.resteasy.reactive.RestCookie;
 import org.jboss.resteasy.reactive.RestForm;
@@ -39,9 +40,20 @@ import org.jboss.resteasy.reactive.RestQuery;
 @Produces(MediaType.TEXT_HTML)
 public class AccountResource {
 
-    @Inject
-    @Location("accounts/account.html")
-    Template accountPage;
+    /** The page (ARC-13): a misspelled or missing value is a build error. */
+    @CheckedTemplate(basePath = "accounts")
+    record account(
+            String currentPath,
+            String email,
+            String role,
+            boolean isMaster,
+            boolean changed,
+            String currentError,
+            String newError,
+            String confirmError,
+            int min,
+            int max)
+            implements TemplateInstance {}
 
     @Inject AccountService account;
     @Inject CurrentUser currentUser;
@@ -59,7 +71,7 @@ public class AccountResource {
             @RestForm String current,
             @RestForm String password,
             @RestForm String password2) {
-        UserSummary user = user();
+        UserSummary user = currentUser.require();
         if (user.role() == Role.MASTER) {
             throw new AccessDenied("The master password is not changed on the website"); // ACC-8
         }
@@ -86,9 +98,7 @@ public class AccountResource {
                             password,
                             clientAddress.current().orElse("unknown"));
             // Too many attempts give HTTP 429 through the error mapper
-            return Response.status(Response.Status.SEE_OTHER)
-                    .header("Location", "/account?notice=password-changed")
-                    .header("Cache-Control", "no-store")
+            return Response.fromResponse(Pages.seeOther("/account", "password-changed"))
                     .cookie(sessionCookie(newToken))
                     .build();
         } catch (CurrentPasswordIncorrect e) {
@@ -99,38 +109,27 @@ public class AccountResource {
         }
     }
 
-    private UserSummary user() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in"));
-    }
-
     private Response page(
             int status,
             boolean changed,
             String currentError,
             String newError,
             String confirmError) {
-        UserSummary user = user();
-        String html =
-                accountPage
-                        .data("currentPath", "/account")
-                        .data("email", user.email())
-                        .data(
-                                "role",
-                                user.role().name().charAt(0)
-                                        + user.role().name().substring(1).toLowerCase(Locale.ROOT))
-                        .data("isMaster", user.role() == Role.MASTER)
-                        .data("changed", changed)
-                        .data("currentError", currentError)
-                        .data("newError", newError)
-                        .data("confirmError", confirmError)
-                        .data("min", AccountsRules.NEW_PASSWORD_MIN)
-                        .data("max", AccountsRules.PASSWORD_MAX)
-                        .render();
-        return Response.status(status)
-                .type(MediaType.TEXT_HTML_TYPE)
-                .entity(html)
-                .header("Cache-Control", "no-store")
-                .build();
+        UserSummary user = currentUser.require();
+        return Pages.html(
+                new account(
+                        "/account",
+                        user.email(),
+                        user.role().name().charAt(0)
+                                + user.role().name().substring(1).toLowerCase(Locale.ROOT),
+                        user.role() == Role.MASTER,
+                        changed,
+                        currentError,
+                        newError,
+                        confirmError,
+                        AccountsRules.NEW_PASSWORD_MIN,
+                        AccountsRules.PASSWORD_MAX),
+                status);
     }
 
     /** The new session of this device: the same kind of cookie as at login (LOG-11). */

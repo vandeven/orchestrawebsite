@@ -1,7 +1,7 @@
 package org.example.website.accounts.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -18,6 +18,8 @@ import org.example.website.accounts.api.rules.PasswordPolicy;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
 import org.example.website.platform.api.errors.InvalidInput;
+import org.example.website.platform.api.pages.NoStore;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.request.ClientAddress;
 import org.jboss.resteasy.reactive.RestCookie;
 import org.jboss.resteasy.reactive.RestForm;
@@ -34,6 +36,7 @@ import org.jboss.resteasy.reactive.RestQuery;
  */
 @Path("/")
 @Access(AccessLevel.PUBLIC)
+@NoStore
 @Produces(MediaType.TEXT_HTML)
 public class RecoveryResource {
 
@@ -44,17 +47,24 @@ public class RecoveryResource {
 
     static final int COOKIE_SECONDS = 15 * 60;
 
-    @Inject
-    @Location("accounts/forgot-password.html")
-    Template forgotPage;
+    // The pages (ARC-13): a misspelled or missing value is a build error. The file names have a
+    // hyphen, which the record names cannot have, so each record names its template.
 
-    @Inject
-    @Location("accounts/set-password.html")
-    Template setPage;
+    /** Step 1: asking for the email. */
+    @CheckedTemplate(basePath = "accounts", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record forgotPassword(
+            String currentPath, String email, String emailError, boolean sent, int emailMax)
+            implements TemplateInstance {}
 
-    @Inject
-    @Location("accounts/recovery-invalid.html")
-    Template invalidPage;
+    /** Step 3: choosing a password. */
+    @CheckedTemplate(basePath = "accounts", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record setPassword(
+            String currentPath, String passwordError, String confirmError, int min, int max)
+            implements TemplateInstance {}
+
+    /** A link that is unknown, used or expired. */
+    @CheckedTemplate(basePath = "accounts", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record recoveryInvalid(String currentPath) implements TemplateInstance {}
 
     @Inject RecoveryService recovery;
     @Inject PasswordPolicy policy;
@@ -96,10 +106,8 @@ public class RecoveryResource {
         if (!recovery.isValid(token, address())) {
             return invalid();
         }
-        return privatePage(Response.status(Response.Status.SEE_OTHER))
-                .header("Location", "/set-password") // without the token in the address
-                .cookie(cookie(token, COOKIE_SECONDS))
-                .build();
+        // The page without the token in the address
+        return noReferrer(Pages.seeOther("/set-password"), cookie(token, COOKIE_SECONDS));
     }
 
     // Step 3: choose a password (USR-20, USR-21)
@@ -137,10 +145,7 @@ public class RecoveryResource {
         } catch (InvalidInput e) {
             return setPassword(400, "That password cannot be used, choose another one", null);
         }
-        return privatePage(Response.status(Response.Status.SEE_OTHER))
-                .header("Location", "/login?notice=password-set")
-                .cookie(cookie("", 0))
-                .build();
+        return noReferrer(Pages.seeOther("/login", "password-set"), cookie("", 0));
     }
 
     // Helpers
@@ -150,45 +155,38 @@ public class RecoveryResource {
     }
 
     private Response forgot(int status, String email, String error, boolean sent) {
-        String html =
-                forgotPage
-                        .data("currentPath", "/forgot-password")
-                        .data("email", email)
-                        .data("emailError", error)
-                        .data("sent", sent)
-                        .data("emailMax", AccountsRules.EMAIL_MAX)
-                        .render();
-        return privatePage(Response.status(status))
-                .type(MediaType.TEXT_HTML_TYPE)
-                .entity(html)
-                .build();
+        return noReferrer(
+                Pages.html(
+                        new forgotPassword(
+                                "/forgot-password", email, error, sent, AccountsRules.EMAIL_MAX),
+                        status));
     }
 
     private Response setPassword(int status, String passwordError, String confirmError) {
-        String html =
-                setPage.data("currentPath", "/set-password")
-                        .data("passwordError", passwordError)
-                        .data("confirmError", confirmError)
-                        .data("min", AccountsRules.NEW_PASSWORD_MIN)
-                        .data("max", AccountsRules.PASSWORD_MAX)
-                        .render();
-        return privatePage(Response.status(status))
-                .type(MediaType.TEXT_HTML_TYPE)
-                .entity(html)
-                .build();
+        return noReferrer(
+                Pages.html(
+                        new setPassword(
+                                "/set-password",
+                                passwordError,
+                                confirmError,
+                                AccountsRules.NEW_PASSWORD_MIN,
+                                AccountsRules.PASSWORD_MAX),
+                        status));
     }
 
     private Response invalid() {
-        String html = invalidPage.data("currentPath", "/forgot-password").render();
-        return privatePage(Response.status(400))
-                .type(MediaType.TEXT_HTML_TYPE)
-                .entity(html)
-                .build();
+        return noReferrer(Pages.html(new recoveryInvalid("/forgot-password"), 400));
     }
 
-    /** Never cached, and the address of the page is not sent to other sites (HRD-2). */
-    private static Response.ResponseBuilder privatePage(Response.ResponseBuilder builder) {
-        return builder.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
+    /**
+     * The address of these pages is not sent to other sites (HRD-2). They are never cached either
+     * ({@link NoStore}).
+     */
+    private static Response noReferrer(Response response, NewCookie... cookies) {
+        return Response.fromResponse(response)
+                .header("Referrer-Policy", "no-referrer")
+                .cookie(cookies)
+                .build();
     }
 
     private static NewCookie cookie(String token, int seconds) {
