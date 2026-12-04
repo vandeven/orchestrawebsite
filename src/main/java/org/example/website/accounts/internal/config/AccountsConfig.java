@@ -13,8 +13,8 @@ public interface AccountsConfig {
     String passwordPepper();
 
     /**
-     * The master account's address. Only the master setup needs it (the job, or development), so
-     * the website does not have it (USR-14).
+     * The master account's address. Only the master setup needs it (the job, or development and
+     * tests), so the website does not have it (USR-14).
      */
     Optional<String> masterEmail();
 
@@ -24,10 +24,6 @@ public interface AccountsConfig {
     /** How many password hashes may run at the same time (LOG-23, HOS-24). */
     @WithDefault("4")
     int maxConcurrentHashes();
-
-    /** Create or update the master account when the application starts (USR-15). */
-    @WithDefault("false")
-    boolean masterSetupOnStart();
 
     /** Allow the in-memory stores. Never switched on for a real deployment. */
     @WithDefault("false")
