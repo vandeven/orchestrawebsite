@@ -43,11 +43,6 @@ class EditableTextsTest {
                 public int uploadsPerHour() {
                     return 100;
                 }
-
-                @Override
-                public boolean allowInMemoryStorage() {
-                    return true;
-                }
             };
     private final List<AuditEntry> audited = new ArrayList<>();
     private final EditableTextsImpl texts = new EditableTextsImpl();
@@ -56,7 +51,7 @@ class EditableTextsTest {
                     UUID.randomUUID(), "admin@example.test", Role.ADMIN, NOW, null, true, null);
 
     EditableTextsTest() {
-        texts.repository = new InMemoryTexts(config);
+        texts.repository = new InMemoryTexts();
         texts.config = config;
         texts.audit = audited::add;
         texts.clock = Clock.fixed(NOW, ZoneOffset.UTC);

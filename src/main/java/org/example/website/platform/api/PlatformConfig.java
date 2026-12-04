@@ -68,4 +68,19 @@ public interface PlatformConfig {
     @Min(0)
     @Max(2)
     int clientIpProxyHops();
+
+    /**
+     * Where every component keeps its data (ARC-6): {@code cloud} (Firestore and Cloud Storage, the
+     * default) or {@code memory}, which loses everything when the application stops. Memory has to
+     * be asked for explicitly: development and tests set it, and the container smoke test, never a
+     * real deployment. Environment variable {@code STORAGE}.
+     */
+    @WithDefault("cloud")
+    Storage storage();
+
+    /** The two places data can be kept. */
+    enum Storage {
+        CLOUD,
+        MEMORY
+    }
 }

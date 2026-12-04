@@ -21,7 +21,7 @@ start=$(date +%s.%N)
 docker run -d --name "$name" -p "$port:8080" \
   -e PUBLIC_BASE_URL=https://example.org \
   -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef \
-  -e ACCOUNTS_ALLOW_IN_MEMORY_STORAGE=true -e FIRESTORE_READINESS_CHECK=false \
+  -e STORAGE=memory \
   -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true \
   -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke \
   --memory 512m "$image" >/dev/null   # no master settings: the website must not need them
@@ -82,7 +82,7 @@ web_master="orchestra-smoke-master-$$"
 docker run -d --name "$web_master" -p "$((port + 1)):8080" \
   -e PUBLIC_BASE_URL=https://example.org \
   -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef \
-  -e ACCOUNTS_ALLOW_IN_MEMORY_STORAGE=true -e FIRESTORE_READINESS_CHECK=false \
+  -e STORAGE=memory \
   -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true \
   -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke \
   -e MASTER_EMAIL=master@example.test -e MASTER_PASSWORD=FAKE-NOT-A-SECRET-smoke-master \
@@ -105,7 +105,7 @@ fi
 # The same image as a deployment task (HOS-19): it runs the task and stops with an exit code
 task_env=(-e PUBLIC_BASE_URL=https://example.org
   -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef
-  -e ACCOUNTS_ALLOW_IN_MEMORY_STORAGE=true -e FIRESTORE_READINESS_CHECK=false
+  -e STORAGE=memory
   -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true
   -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke)
 task_log=$(timeout 60 docker run --rm "${task_env[@]}" -e DEPLOYMENT_TASK=master-setup \

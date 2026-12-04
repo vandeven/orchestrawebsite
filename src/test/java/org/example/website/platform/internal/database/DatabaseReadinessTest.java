@@ -6,10 +6,11 @@ import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.Firestore;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.time.Duration;
-import java.util.Optional;
+import java.lang.reflect.Proxy;
 import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.eclipse.microprofile.health.HealthCheckResponse.Status;
+import org.example.website.platform.api.PlatformConfig;
+import org.example.website.platform.api.PlatformConfig.Storage;
 import org.example.website.platform.api.database.Database;
 import org.example.website.platform.api.errors.ServiceUnavailable;
 import org.junit.jupiter.api.Test;
@@ -22,39 +23,23 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 @QuarkusTest
 class DatabaseReadinessTest {
 
-    private static final class Settings implements FirestoreConfig {
-        private final boolean check;
-
-        Settings(boolean check) {
-            this.check = check;
-        }
-
-        @Override
-        public Optional<String> projectId() {
-            return Optional.empty();
-        }
-
-        @Override
-        public String databaseId() {
-            return "(default)";
-        }
-
-        @Override
-        public boolean readinessCheck() {
-            return check;
-        }
-
-        @Override
-        public Duration timeout() {
-            return Duration.ofSeconds(1);
-        }
+    /** The platform settings with only the storage, the one setting the check reads. */
+    private static PlatformConfig storage(Storage storage) {
+        return (PlatformConfig)
+                Proxy.newProxyInstance(
+                        PlatformConfig.class.getClassLoader(),
+                        new Class<?>[] {PlatformConfig.class},
+                        (proxy, method, args) -> {
+                            assertEquals("storage", method.getName());
+                            return storage;
+                        });
     }
 
     @Inject Database real;
 
-    private static HealthCheckResponse run(boolean check, Database database) {
+    private static HealthCheckResponse run(Storage storage, Database database) {
         DatabaseReadiness readiness = new DatabaseReadiness();
-        readiness.config = new Settings(check);
+        readiness.config = storage(storage);
         readiness.database = database;
         return readiness.call();
     }
@@ -75,21 +60,21 @@ class DatabaseReadinessTest {
     }
 
     @Test
-    void whenTheCheckIsOffTheApplicationIsReadyWithoutTouchingTheDatabase() {
-        HealthCheckResponse response = run(false, broken());
+    void withMemoryStorageTheApplicationIsReadyWithoutTouchingTheDatabase() {
+        HealthCheckResponse response = run(Storage.MEMORY, broken());
         assertEquals(Status.UP, response.getStatus());
         assertEquals("database", response.getName());
     }
 
     @Test
     void whenTheDatabaseCannotBeReachedTheApplicationIsNotReady() {
-        assertEquals(Status.DOWN, run(true, broken()).getStatus());
+        assertEquals(Status.DOWN, run(Storage.CLOUD, broken()).getStatus());
     }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "FIRESTORE_EMULATOR_HOST", matches = ".+")
     void aWorkingDatabaseIsReady() {
-        assertEquals(Status.UP, run(true, real).getStatus());
+        assertEquals(Status.UP, run(Storage.CLOUD, real).getStatus());
     }
 
     @Test
@@ -107,6 +92,6 @@ class DatabaseReadinessTest {
                         throw new ServiceUnavailable("read failed");
                     }
                 };
-        assertEquals(Status.DOWN, run(true, failing).getStatus());
+        assertEquals(Status.DOWN, run(Storage.CLOUD, failing).getStatus());
     }
 }

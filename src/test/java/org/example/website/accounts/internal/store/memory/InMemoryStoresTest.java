@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import org.example.website.accounts.internal.TestAccountsConfig;
 import org.example.website.accounts.internal.store.AccountStoresContract;
 import org.example.website.accounts.internal.store.AttemptStore;
 import org.example.website.accounts.internal.store.RecoveryTokenRepository;
@@ -36,7 +35,7 @@ class InMemoryStoresTest extends AccountStoresContract {
                         return now;
                     }
                 };
-        storage = new InMemoryStorage(new TestAccountsConfig(), clock);
+        storage = new InMemoryStorage(clock);
     }
 
     @Override

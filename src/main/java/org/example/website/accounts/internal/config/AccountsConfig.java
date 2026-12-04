@@ -34,10 +34,6 @@ public interface AccountsConfig {
     @Max(32)
     int maxConcurrentHashes();
 
-    /** Allow the in-memory stores. Never switched on for a real deployment. */
-    @WithDefault("false")
-    boolean allowInMemoryStorage();
-
     /**
      * The wait after the first failed login of an account from one visitor; it doubles after that
      * (LOG-13).

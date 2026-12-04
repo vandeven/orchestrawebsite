@@ -19,8 +19,4 @@ public interface ContentConfig {
     /** How many upload addresses one person may ask for per hour (HRD-7). */
     @WithDefault("100")
     int uploadsPerHour();
-
-    /** Allow the in-memory store. Never switched on for a real deployment. */
-    @WithDefault("false")
-    boolean allowInMemoryStorage();
 }

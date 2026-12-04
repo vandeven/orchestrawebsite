@@ -228,7 +228,7 @@ git clone https://github.com/vandeven/orchestrawebsite.git
 cd orchestrawebsite
 ./mvnw quarkus:dev          # http://localhost:8080
 ```
-- In development the application uses in-memory stores and fake secrets (all contain `FAKE-NOT-A-SECRET`), so nothing is kept between restarts and no real cloud service or secret is needed.
+- In development the application uses in-memory stores (`STORAGE=memory`, set in the dev section of `application.properties`) and fake secrets (all contain `FAKE-NOT-A-SECRET`), so nothing is kept between restarts and no real cloud service or secret is needed. A real deployment leaves `STORAGE` out: the default is `cloud`.
 - The master account exists at startup: `master@example.test` with the password `accounts.master-password` in the dev section of `src/main/resources/application.properties`. Only development and tests do this (`LocalMasterAccount`); a production build never sets up the master itself, only the master-setup job does. Log in, add a user, and open `http://localhost:8080/dev/outbox` to read the "email" that was sent (the link to choose a password is in it). This page only exists in development.
 - A seed command with fake users, songs and texts does not exist yet.
 
