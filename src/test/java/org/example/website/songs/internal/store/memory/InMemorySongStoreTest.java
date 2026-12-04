@@ -1,30 +1,12 @@
 package org.example.website.songs.internal.store.memory;
 
-import org.example.website.songs.internal.config.SongsConfig;
 import org.example.website.songs.internal.store.SongFileRepository;
 import org.example.website.songs.internal.store.SongRepository;
 import org.example.website.songs.internal.store.SongStoreContract;
 
 class InMemorySongStoreTest extends SongStoreContract {
 
-    private final InMemorySongs store =
-            new InMemorySongs(
-                    new SongsConfig() {
-                        @Override
-                        public String filesBucket() {
-                            return "files";
-                        }
-
-                        @Override
-                        public int uploadsPerHour() {
-                            return 200;
-                        }
-
-                        @Override
-                        public boolean allowInMemoryStorage() {
-                            return true;
-                        }
-                    });
+    private final InMemorySongs store = new InMemorySongs();
 
     @Override
     protected SongRepository songs() {

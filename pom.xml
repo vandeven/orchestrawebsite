@@ -12,7 +12,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
     <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-    <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
+    <quarkus.platform.version>4.0.1</quarkus.platform.version>
     <archunit.version>1.5.1</archunit.version>
     <surefire-plugin.version>3.6.1</surefire-plugin.version>
     <compiler-plugin.version>3.16.0</compiler-plugin.version>
@@ -87,6 +87,17 @@
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-rest-qute</artifactId>
+    </dependency>
+    <!-- JSON as records (ARC-10, SIM-8): the upload endpoints take and return records -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
+    <!-- Bean Validation (ARC-9, ARC-11): the rules of the settings are annotations on the config
+         mappings, checked by Quarkus when the application starts -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-hibernate-validator</artifactId>
     </dependency>
     <dependency>
       <groupId>io.quarkus</groupId>

@@ -13,8 +13,4 @@ public interface SongsConfig {
     /** How many upload addresses one admin may ask for per hour (HRD-7). */
     @WithDefault("200")
     int uploadsPerHour();
-
-    /** Allow the in-memory stores. Never switched on for a real deployment. */
-    @WithDefault("false")
-    boolean allowInMemoryStorage();
 }

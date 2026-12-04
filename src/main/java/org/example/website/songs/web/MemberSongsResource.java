@@ -1,23 +1,19 @@
 package org.example.website.songs.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.example.website.accounts.api.login.CurrentUser;
-import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.errors.AccessDenied;
-import org.example.website.platform.api.errors.ResourceNotFound;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.songs.api.FileLink;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.SongCatalog;
@@ -34,12 +30,12 @@ import org.example.website.songs.api.SongWithFiles;
 @Access(AccessLevel.MEMBER)
 public class MemberSongsResource {
 
-    @Inject
-    @Location("songs/members.html")
-    Template page;
-
     @Inject SongCatalog catalog;
     @Inject CurrentUser currentUser;
+
+    /** The member page (ARC-13): a misspelled or missing value is a build error. */
+    @CheckedTemplate(basePath = "songs")
+    record members(String currentPath, List<SongRow> songs) implements TemplateInstance {}
 
     /** One file as the page shows it. */
     public record FileRow(String id, String name, String size) {}
@@ -64,13 +60,10 @@ public class MemberSongsResource {
     @Produces(MediaType.TEXT_HTML)
     public Response members() {
         List<SongRow> rows = new ArrayList<>();
-        for (SongWithFiles item : catalog.activeSongs(viewer())) {
+        for (SongWithFiles item : catalog.activeSongs(currentUser.require())) {
             rows.add(row(item));
         }
-        String html = page.data("currentPath", "/members").data("songs", rows).render();
-        return Response.ok(html, MediaType.TEXT_HTML_TYPE)
-                .header("Cache-Control", "no-store")
-                .build();
+        return Pages.html(new members("/members", rows));
     }
 
     @GET
@@ -86,11 +79,8 @@ public class MemberSongsResource {
     }
 
     private Response redirect(String id, boolean inline) {
-        FileLink link = catalog.link(uuid(id), inline, viewer());
-        return Response.status(Response.Status.SEE_OTHER)
-                .location(URI.create(link.url()))
-                .header("Cache-Control", "no-store")
-                .build();
+        FileLink link = catalog.link(Pages.uuidOrNotFound(id), inline, currentUser.require());
+        return Pages.seeOther(link.url());
     }
 
     // Helpers
@@ -117,17 +107,5 @@ public class MemberSongsResource {
             return Math.max(1, Math.round(bytes / 1024.0)) + " KB";
         }
         return String.format(java.util.Locale.ENGLISH, "%.1f MB", bytes / (1024.0 * 1024.0));
-    }
-
-    private static UUID uuid(String id) {
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new ResourceNotFound("No such file");
-        }
-    }
-
-    private UserSummary viewer() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in"));
     }
 }

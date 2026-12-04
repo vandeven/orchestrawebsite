@@ -1,7 +1,6 @@
 package org.example.website.content.api.texts;
 
 import org.example.website.accounts.api.users.UserSummary;
-import org.example.website.platform.api.access.DestroysData;
 
 /** The editable texts of the public pages (EDT). */
 public interface EditableTexts {
@@ -27,6 +26,5 @@ public interface EditableTexts {
     EditableText save(TextKey key, String html, UserSummary actor);
 
     /** Empties the text. No earlier version is kept (EDT-18). */
-    @DestroysData
     EditableText clear(TextKey key, UserSummary actor);
 }

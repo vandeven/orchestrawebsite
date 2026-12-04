@@ -106,13 +106,13 @@ The last command must show `europe-west4`, `versioning: enabled: true`, `uniform
 
 2. **Install OpenTofu 1.13** (the version is pinned in `infra/versions.tf`): <https://opentofu.org/docs/intro/install/>. Check with `tofu version`; it must say 1.13.x. An old install (for example 1.8 alpha) is rejected with "Unsupported OpenTofu Core version": install the right one, open a **new** terminal (the old one keeps the old PATH) and check `where tofu`. Also run `gcloud auth application-default login` once: without it `init` says "could not find default credentials".
 
-3. **Give the details that are not in the public repository** through the environment. They are not secrets, but they are personal, so they are not in the files. In `cmd` write `set TF_VAR_alert_email=you@example.org` (no quotes, no spaces around `=`); in PowerShell `$env:TF_VAR_alert_email = "you@example.org"`. They only last for that window, so run `tofu` from the same one.
+3. **Give the details that are not in the public repository.** They are not secrets, but they are personal, so they are not in the committed files. Put them in your own copy of the example file, once:
 ```
-export TF_VAR_alert_email="you@example.org"                  # where alerts go (LGG-16)
-export TF_VAR_master_email="master@example.org"              # the master account (USR-14)
-export TF_VAR_mail_sender_address="you@example.org"          # the verified Brevo sender (HOS-21)
-export TF_VAR_billing_account_id="012345-6789AB-CDEF01"      # from: gcloud billing accounts list
+cd infra
+copy personal.auto.tfvars.example personal.auto.tfvars      # Git Bash: cp personal.auto.tfvars.example personal.auto.tfvars
 ```
+Fill in the four values in `infra/personal.auto.tfvars`. OpenTofu reads a file ending in `.auto.tfvars` by itself, so `tofu plan -var-file=prod.tfvars` needs nothing more, in any window. The file is git-ignored, and `infra/tests/static-policies.sh` (run in CI) fails if a `*.auto.tfvars` file is ever committed. Check with `git status`: the file must **not** be listed. Use the same values as the GitHub secrets `TF_VAR_ALERT_EMAIL`, `TF_VAR_MASTER_EMAIL`, `TF_VAR_MAIL_SENDER_ADDRESS` and `TF_VAR_BILLING_ACCOUNT_ID` (A4), otherwise the plan shows a change. The file wins over `TF_VAR_...` environment variables, so remove old `set`/`setx` values or keep them equal.
+
 Your own Google account must be an **owner of the project** and **billing administrator of the billing account** (the budget lives on the billing account).
 
 4. **Look before you apply.** `plan` changes nothing:
@@ -228,8 +228,8 @@ git clone https://github.com/vandeven/orchestrawebsite.git
 cd orchestrawebsite
 ./mvnw quarkus:dev          # http://localhost:8080
 ```
-- In development the application uses in-memory stores and fake secrets (all contain `FAKE-NOT-A-SECRET`), so nothing is kept between restarts and no real cloud service or secret is needed.
-- The master account exists at startup: `master@example.test` with the password `accounts.master-password` in the dev section of `src/main/resources/application.properties`. Log in, add a user, and open `http://localhost:8080/dev/outbox` to read the "email" that was sent (the link to choose a password is in it). This page only exists in development.
+- In development the application uses in-memory stores (`STORAGE=memory`, set in the dev section of `application.properties`) and fake secrets (all contain `FAKE-NOT-A-SECRET`), so nothing is kept between restarts and no real cloud service or secret is needed. A real deployment leaves `STORAGE` out: the default is `cloud`.
+- The master account exists at startup: `master@example.test` with the password `accounts.master-password` in the dev section of `src/main/resources/application.properties`. Only development and tests do this (`LocalMasterAccount`); a production build never sets up the master itself, only the master-setup job does. Log in, add a user, and open `http://localhost:8080/dev/outbox` to read the "email" that was sent (the link to choose a password is in it). This page only exists in development.
 - A seed command with fake users, songs and texts does not exist yet.
 
 Try the container image the way production runs it (it needs the environment variables the application checks at startup):
@@ -249,7 +249,7 @@ export FIRESTORE_EMULATOR_HOST=localhost:8086    # in cmd: set FIRESTORE_EMULATO
 ```
 Without `FIRESTORE_EMULATOR_HOST` the Firestore tests are skipped and the build passes without them; the pipeline always runs them. The emulator image is pinned by digest in `scripts/firestore-emulator.sh` (Dependabot does not see it: update the digest by hand now and then, and keep `scripts/firestore-emulator.sh` and the pipeline in step, they use the same script).
 `verify` runs: the Maven Enforcer rules (pinned versions), the compiler with warnings as errors, all tests, the architecture tests (ArchUnit), the formatting check, SpotBugs with Find Security Bugs, the SBOM, and the 80% coverage rule. **Always use `clean`**: a build that does not recompile can hide errors.
-- Architecture tests fail the build when a component reaches into another's `internal` package, a web class uses `internal`, an endpoint lacks `@Access`, or a web method that destroys data lacks `@Destructive` ([architecture](architecture.md)).
+- Architecture tests fail the build when a component reaches into another's `internal` package, a web class uses `internal`, an endpoint lacks `@Access`, or a web method that answers a `GET` changes data ([architecture](architecture.md)).
 - **The upload script of images** (`image-upload.js`) is checked with `scripts/tests/image-upload-test.js` (prints `All image upload checks passed`): it must read the file without a `blob:` address, which the Content-Security-Policy forbids for pictures.
 - **The scripts of the songs pages** (`audio-player.js`, `song-upload.js`) are checked the same way with `scripts/tests/songs-test.js` (prints `All songs script checks passed`).
 - **The editor script** (`src/main/resources/META-INF/resources/js/editor.js`, which also covers the Image dialog; the upload script `image-upload.js` needs a real browser) has its own check in a simulated browser: `scripts/tests/editor-test.js`. It is **not** part of the pipeline, because that would need an npm package (jsdom) in CI. Run it after changing the script: in an empty folder `npm init -y && npm install jsdom`, then from the repository `NODE_PATH=<that folder>/node_modules node scripts/tests/editor-test.js` (in cmd: `set NODE_PATH=...`). It prints `All editor checks passed`.
@@ -260,8 +260,8 @@ Without `FIRESTORE_EMULATOR_HOST` the Firestore tests are skipped and the build 
 ### B4. Make a change
 1. Read the feature document and the [architecture](architecture.md) rules. If the change is not in a requirement, change the document first (a new requirement ID, validation rules, tests, a line in the status log).
 2. Make a branch (`feature/…`, `fix/…`, `infra/…`) and build in thin slices ([roadmap](roadmap.md)).
-3. Put the code in the right component: `api` for what others may use, `internal` for the implementation, `web` for thin endpoints and pages. Give every endpoint an `@Access` level, mark deletes with `@Destructive` with a confirmation dialog, write validation rules once as constants, and write audit entries from the services.
-4. Write the tests: every requirement, every validation rule (valid, boundary and invalid), access for every role, and a confirmation test for every delete.
+3. Put the code in the right component: `api` for what others may use, `internal` for the implementation, `web` for thin endpoints and pages. Give every endpoint an `@Access` level, make deletes a `POST` with a confirmation page and the shared dialog, write validation rules once as constants, and write audit entries from the services.
+4. Write the tests: every requirement, every validation rule (valid, boundary and invalid), access for every role, and a confirmation test for every delete (the confirmation page changes nothing, another site is refused).
 5. If you change what is stored in Firestore, add a `schemaVersion` step and an idempotent migration that works forward ([hosting](hosting.md), HOS-3).
 6. Update `docs/implementation-status.md` (what is built, what was left out, what differs from the documents) and add a line to the status log in `docs/PLAN.md`.
 7. Open a pull request and complete the checklist in the template ([CONTRIBUTING](../CONTRIBUTING.md)).
@@ -292,7 +292,7 @@ On Windows use the full path, for example `"C:\Program Files\Google\Chrome\Appli
 | Tool | Version | Pinned in |
 |------|---------|-----------|
 | Java (target) | 25 | `pom.xml` (`maven.compiler.release`) |
-| Quarkus | 3.39.5 | `pom.xml` (the Quarkus platform) |
+| Quarkus | 4.0.1 | `pom.xml` (the Quarkus platform) |
 | Maven | the wrapper's | `.mvn/wrapper/maven-wrapper.properties` |
 | Container base image | Temurin 25 JRE on Alpine, by digest | `Dockerfile` |
 | Firestore emulator image | by digest | `scripts/firestore-emulator.sh` |

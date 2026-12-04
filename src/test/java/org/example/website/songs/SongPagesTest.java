@@ -15,12 +15,12 @@ import org.example.website.TestAccounts;
 import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.Song;
 import org.example.website.songs.api.SongFile;
 import org.example.website.songs.api.SongManagement;
 import org.example.website.songs.api.UploadTicket;
-import org.example.website.songs.internal.files.InMemoryFileStorage;
 import org.example.website.songs.internal.files.SongFiles;
 import org.example.website.songs.internal.store.memory.InMemorySongs;
 import org.jsoup.Jsoup;
@@ -37,7 +37,8 @@ class SongPagesTest {
 
     @Inject SongManagement management;
     @Inject InMemorySongs songs;
-    @Inject InMemoryFileStorage storage;
+    @Inject InMemoryObjectStorages storages;
+    InMemoryObjectStorages.Bucket storage;
     @Inject InMemoryRateLimiter limits;
     @Inject TestAccounts accounts;
 
@@ -46,6 +47,7 @@ class SongPagesTest {
     @BeforeEach
     @AfterEach
     void clean() {
+        storage = storages.forBucket("files");
         songs.clear();
         storage.clear();
         limits.clear();
@@ -65,6 +67,15 @@ class SongPagesTest {
         return level.equals("ANONYMOUS")
                 ? spec
                 : spec.header("Cookie", accounts.cookie(Role.valueOf(level)));
+    }
+
+    /** A logged-in admin whose browser sends a request that another site made. */
+    private RequestSpecification fromAnotherSite() {
+        return given().redirects()
+                .follow(false)
+                .accept("text/html")
+                .header("Cookie", accounts.cookie(Role.ADMIN))
+                .header("Origin", "https://evil.example");
     }
 
     private RequestSpecification json(String level) {
@@ -115,7 +126,7 @@ class SongPagesTest {
         assertEquals(403, as(level).formParam("title", "x").post(s).statusCode());
         assertEquals(403, as(level).post(s + "/archive").statusCode());
         assertEquals(403, as(level).post(s + "/unarchive").statusCode());
-        assertEquals(403, as(level).formParam("confirm", "yes").post(s + "/delete").statusCode());
+        assertEquals(403, as(level).post(s + "/delete").statusCode());
         assertEquals(403, json(level).body("{}").post(s + "/files/upload-url").statusCode());
         assertEquals(
                 403,
@@ -124,11 +135,7 @@ class SongPagesTest {
                         .post("/songs/manage/files/" + file.id() + "/rename")
                         .statusCode());
         assertEquals(
-                403,
-                as(level)
-                        .formParam("confirm", "yes")
-                        .post("/songs/manage/files/" + file.id() + "/remove")
-                        .statusCode());
+                403, as(level).post("/songs/manage/files/" + file.id() + "/remove").statusCode());
         assertEquals(1, management.all(admin).size());
         assertEquals(1, management.find(song.id(), admin).files().size());
     }
@@ -327,18 +334,10 @@ class SongPagesTest {
                 confirm.selectFirst("main form").attr("action"));
         assertEquals(1, storage.count(), "looking at the page deletes nothing");
 
-        assertEquals(400, as("ADMIN").post("/songs/manage/" + song.id() + "/delete").statusCode());
         assertEquals(
-                400,
-                as("ADMIN")
-                        .formParam("confirm", "no")
-                        .post("/songs/manage/" + song.id() + "/delete")
-                        .statusCode());
-        assertEquals(1, storage.count());
-        Response deleted =
-                as("ADMIN")
-                        .formParam("confirm", "yes")
-                        .post("/songs/manage/" + song.id() + "/delete");
+                403, fromAnotherSite().post("/songs/manage/" + song.id() + "/delete").statusCode());
+        assertEquals(1, storage.count(), "a request from another site deletes nothing");
+        Response deleted = as("ADMIN").post("/songs/manage/" + song.id() + "/delete");
         assertEquals(303, deleted.statusCode());
         assertEquals(0, storage.count());
         assertTrue(management.all(admin).isEmpty());
@@ -387,6 +386,7 @@ class SongPagesTest {
                     "{\"type\":\"audio\",\"originalName\":\"a.wav\",\"size\":10}",
                     "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":15728641}",
                     "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":0}",
+                    "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":\"big\"}",
                     "{}",
                     "not json"
                 }) {
@@ -431,15 +431,15 @@ class SongPagesTest {
 
         Document confirm = body(as("ADMIN").get("/songs/manage/files/" + file.id() + "/remove"));
         assertTrue(confirm.text().contains("Tenor 2") && confirm.text().contains("Ave Maria"));
+        assertEquals(1, storage.count(), "looking at the page removes nothing");
         assertEquals(
-                400, as("ADMIN").post("/songs/manage/files/" + file.id() + "/remove").statusCode());
-        assertEquals(1, storage.count());
-        assertEquals(
-                303,
-                as("ADMIN")
-                        .formParam("confirm", "yes")
+                403,
+                fromAnotherSite()
                         .post("/songs/manage/files/" + file.id() + "/remove")
                         .statusCode());
+        assertEquals(1, storage.count(), "a request from another site removes nothing");
+        assertEquals(
+                303, as("ADMIN").post("/songs/manage/files/" + file.id() + "/remove").statusCode());
         assertEquals(0, storage.count());
         assertTrue(management.find(song.id(), admin).files().isEmpty());
     }

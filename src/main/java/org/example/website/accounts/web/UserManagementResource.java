@@ -1,7 +1,7 @@
 package org.example.website.accounts.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -24,12 +24,11 @@ import org.example.website.accounts.api.users.UserManagement.Sort;
 import org.example.website.accounts.api.users.UserManagement.UserRow;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.access.Destructive;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.Conflict;
 import org.example.website.platform.api.errors.InvalidInput;
-import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.ServiceUnavailable;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.support.AmsterdamTime;
 import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestPath;
@@ -46,14 +45,6 @@ import org.jboss.resteasy.reactive.RestQuery;
 @Produces(MediaType.TEXT_HTML)
 public class UserManagementResource {
 
-    @Inject
-    @Location("accounts/users.html")
-    Template overviewPage;
-
-    @Inject
-    @Location("accounts/user-confirm.html")
-    Template confirmPage;
-
     @Inject UserManagement management;
     @Inject CurrentUser currentUser;
 
@@ -61,7 +52,31 @@ public class UserManagementResource {
      * The message after an action. Only a key from this list is accepted; no text from the address
      * is shown.
      */
-    private record Notice(String text, boolean error) {}
+    record Notice(String text, boolean error) {}
+
+    // The pages (ARC-13): a misspelled or missing value is a build error
+
+    /** The overview with the form to add a user. */
+    @CheckedTemplate(basePath = "accounts")
+    record users(
+            String currentPath,
+            List<Row> rows,
+            List<Heading> headings,
+            String roleFilter,
+            String sortKey,
+            String dirKey,
+            Notice notice,
+            String email,
+            String emailError,
+            int emailMax,
+            boolean hasActions)
+            implements TemplateInstance {}
+
+    /** The confirmation page for removing a user or changing rights. */
+    @CheckedTemplate(basePath = "accounts", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record userConfirm(
+            String currentPath, String title, String text, String postPath, String button)
+            implements TemplateInstance {}
 
     private static final Map<String, Notice> NOTICES =
             Map.of(
@@ -157,8 +172,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/remove")
-    @Destructive
-    public Response remove(@RestPath String id, @RestForm String confirm) {
+    public Response remove(@RestPath String id) {
         management.remove(actor(), userId(id));
         return redirect("removed");
     }
@@ -182,8 +196,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/make-admin")
-    @Destructive
-    public Response makeAdmin(@RestPath String id, @RestForm String confirm) {
+    public Response makeAdmin(@RestPath String id) {
         management.makeAdmin(actor(), userId(id));
         return redirect("made-admin");
     }
@@ -205,8 +218,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/make-member")
-    @Destructive
-    public Response makeMember(@RestPath String id, @RestForm String confirm) {
+    public Response makeMember(@RestPath String id) {
         management.makeMember(actor(), userId(id));
         return redirect("made-member");
     }
@@ -214,19 +226,12 @@ public class UserManagementResource {
     // Helpers
 
     private UUID actor() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in")).id();
+        return currentUser.require().id();
     }
 
     /** An ID that is not a UUID is a 404 before anything is looked up (HRD-3). */
     private static UUID userId(String id) {
-        try {
-            if (id == null || id.length() != 36) {
-                throw new IllegalArgumentException();
-            }
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new ResourceNotFound("Not a user ID");
-        }
+        return Pages.uuidOrNotFound(id);
     }
 
     /** Sorting and filtering values must come from the allowed lists (USR-8). */
@@ -257,11 +262,8 @@ public class UserManagementResource {
         return new Query(column, ascending, filter);
     }
 
-    private Response redirect(String noticeKey) {
-        return Response.status(Response.Status.SEE_OTHER)
-                .header("Location", "/users?notice=" + noticeKey)
-                .header("Cache-Control", "no-store")
-                .build();
+    private static Response redirect(String noticeKey) {
+        return Pages.seeOther("/users", noticeKey);
     }
 
     /** One row of the table, with the dates in Amsterdam time. */
@@ -297,35 +299,24 @@ public class UserManagementResource {
                             row.actions()));
         }
         Notice notice = noticeKey == null ? null : NOTICES.get(noticeKey);
-        String html =
-                overviewPage
-                        .data("currentPath", "/users")
-                        .data("rows", rows)
-                        .data("headings", headings(query))
-                        .data(
-                                "roleFilter",
-                                query.role() == null
-                                        ? "all"
-                                        : query.role().name().toLowerCase(Locale.ROOT))
-                        .data("sortKey", sortKey(query.sort()))
-                        .data("dirKey", query.ascending() ? "asc" : "desc")
-                        .data("notice", notice)
-                        .data("email", email)
-                        .data("emailError", emailError)
-                        .data("emailMax", AccountsRules.EMAIL_MAX)
-                        .data(
-                                "hasActions",
-                                rows.stream()
-                                        .anyMatch(r ->
-                                                r.actions().remove()
-                                                        || r.actions().makeAdmin()
-                                                        || r.actions().makeMember()))
-                        .render();
-        return Response.status(status)
-                .type(MediaType.TEXT_HTML_TYPE)
-                .entity(html)
-                .header("Cache-Control", "no-store")
-                .build();
+        return Pages.html(
+                new users(
+                        "/users",
+                        rows,
+                        headings(query),
+                        query.role() == null ? "all" : query.role().name().toLowerCase(Locale.ROOT),
+                        sortKey(query.sort()),
+                        query.ascending() ? "asc" : "desc",
+                        notice,
+                        email,
+                        emailError,
+                        AccountsRules.EMAIL_MAX,
+                        rows.stream()
+                                .anyMatch(r ->
+                                        r.actions().remove()
+                                                || r.actions().makeAdmin()
+                                                || r.actions().makeMember())),
+                status);
     }
 
     private static List<Heading> headings(Query query) {
@@ -366,18 +357,9 @@ public class UserManagementResource {
         return role.name().charAt(0) + role.name().substring(1).toLowerCase(Locale.ROOT);
     }
 
-    private Response confirm(UserRow row, String action, String title, String text) {
-        String html =
-                confirmPage
-                        .data("currentPath", "/users")
-                        .data("title", title)
-                        .data("text", text)
-                        .data("email", row.user().email())
-                        .data("postPath", "/users/" + row.user().id() + "/" + action)
-                        .data("button", title)
-                        .render();
-        return Response.ok(html, MediaType.TEXT_HTML_TYPE)
-                .header("Cache-Control", "no-store")
-                .build();
+    private static Response confirm(UserRow row, String action, String title, String text) {
+        return Pages.html(
+                new userConfirm(
+                        "/users", title, text, "/users/" + row.user().id() + "/" + action, title));
     }
 }

@@ -245,18 +245,20 @@ class AccountWebTest {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String token = sessionOf(user);
         String address = TestAccounts.randomAddress();
-        given().redirects()
-                .follow(false)
-                .accept("text/html")
-                .header("Cookie", cookie(token))
-                .header("Origin", TestAccounts.ORIGIN)
-                .header("X-Forwarded-For", address)
-                .formParam("current", "wrong-one-xyz")
-                .formParam("password", NEW)
-                .formParam("password2", NEW)
-                .post("/account")
-                .then()
-                .statusCode(400);
+        for (int i = 0; i < 5; i++) { // the fifth failure makes the visitor wait (LOG-13)
+            given().redirects()
+                    .follow(false)
+                    .accept("text/html")
+                    .header("Cookie", cookie(token))
+                    .header("Origin", TestAccounts.ORIGIN)
+                    .header("X-Forwarded-For", address)
+                    .formParam("current", "wrong-one-xyz")
+                    .formParam("password", NEW)
+                    .formParam("password2", NEW)
+                    .post("/account")
+                    .then()
+                    .statusCode(400);
+        }
         Response refused =
                 given().redirects()
                         .follow(false)

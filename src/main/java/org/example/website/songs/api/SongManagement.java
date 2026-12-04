@@ -3,7 +3,6 @@ package org.example.website.songs.api;
 import java.util.List;
 import java.util.UUID;
 import org.example.website.accounts.api.users.UserSummary;
-import org.example.website.platform.api.access.DestroysData;
 
 /**
  * What admins and the master do with songs and files (MEM-9 to MEM-21). Every method checks the
@@ -36,7 +35,6 @@ public interface SongManagement {
     Song unarchive(UUID songId, UserSummary actor);
 
     /** Deletes the song and all its files from storage (MEM-13). Needs a confirmation. */
-    @DestroysData
     void delete(UUID songId, UserSummary actor);
 
     /**
@@ -62,6 +60,5 @@ public interface SongManagement {
     SongFile renameFile(UUID fileId, String displayName, UserSummary actor);
 
     /** Removes one file from its song and from storage (MEM-16). Needs a confirmation. */
-    @DestroysData
     void removeFile(UUID fileId, UserSummary actor);
 }

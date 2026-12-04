@@ -11,7 +11,7 @@ name="orchestra-smoke-$$"
 cold_start_budget_seconds="${COLD_START_BUDGET_SECONDS:-3}"
 failures=0
 
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f "$name" "orchestra-smoke-master-$$" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
@@ -21,7 +21,7 @@ start=$(date +%s.%N)
 docker run -d --name "$name" -p "$port:8080" \
   -e PUBLIC_BASE_URL=https://example.org \
   -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef \
-  -e ACCOUNTS_ALLOW_IN_MEMORY_STORAGE=true -e FIRESTORE_READINESS_CHECK=false \
+  -e STORAGE=memory \
   -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true \
   -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke \
   --memory 512m "$image" >/dev/null   # no master settings: the website must not need them
@@ -76,10 +76,36 @@ else
 fi
 if grep -q '/q/health' <<<"$logs"; then fail "health check requests are logged"; else pass "health checks are not logged"; fi
 
+# The website never sets up the master account, not even when it is given the settings: in a
+# production build only the master-setup job does that (USR-15, HOS-19, SIM-1)
+web_master="orchestra-smoke-master-$$"
+docker run -d --name "$web_master" -p "$((port + 1)):8080" \
+  -e PUBLIC_BASE_URL=https://example.org \
+  -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef \
+  -e STORAGE=memory \
+  -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true \
+  -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke \
+  -e MASTER_EMAIL=master@example.test -e MASTER_PASSWORD=FAKE-NOT-A-SECRET-smoke-master \
+  --memory 512m "$image" >/dev/null
+web_master_ready=false
+for _ in $(seq 1 200); do
+  if curl -fs -m 1 -o /dev/null "http://localhost:$((port + 1))/q/health/ready"; then web_master_ready=true; break; fi
+  sleep 0.1
+done
+web_master_logs=$(docker logs "$web_master" 2>&1)
+docker rm -f "$web_master" >/dev/null 2>&1 || true
+if [ "$web_master_ready" != true ]; then
+  fail "the website with master settings did not start"
+elif grep -q 'Master account setup' <<<"$web_master_logs"; then
+  fail "the website set up the master account at startup"
+else
+  pass "the website does not set up the master account, even with the settings"
+fi
+
 # The same image as a deployment task (HOS-19): it runs the task and stops with an exit code
 task_env=(-e PUBLIC_BASE_URL=https://example.org
   -e PASSWORD_PEPPER=FAKE-NOT-A-SECRET-smoke-test-pepper-0123456789abcdef
-  -e ACCOUNTS_ALLOW_IN_MEMORY_STORAGE=true -e FIRESTORE_READINESS_CHECK=false
+  -e STORAGE=memory
   -e MAIL_PROVIDER=outbox -e MAIL_ALLOW_OUTBOX=true
   -e MAIL_SENDER_ADDRESS=no-reply@example.test -e MAIL_SENDER_NAME=Smoke)
 task_log=$(timeout 60 docker run --rm "${task_env[@]}" -e DEPLOYMENT_TASK=master-setup \

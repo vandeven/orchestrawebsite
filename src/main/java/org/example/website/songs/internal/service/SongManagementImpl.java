@@ -17,6 +17,8 @@ import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.TooManyRequests;
 import org.example.website.platform.api.limits.RateLimiter;
+import org.example.website.platform.api.storage.ObjectStorage;
+import org.example.website.platform.api.storage.ObjectStorages;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.Song;
 import org.example.website.songs.api.SongFile;
@@ -25,7 +27,6 @@ import org.example.website.songs.api.SongWithFiles;
 import org.example.website.songs.api.UploadTicket;
 import org.example.website.songs.internal.config.SongsConfig;
 import org.example.website.songs.internal.files.FileInspector;
-import org.example.website.songs.internal.files.FileStorage;
 import org.example.website.songs.internal.store.SongFileRepository;
 import org.example.website.songs.internal.store.SongRepository;
 import org.jboss.logging.Logger;
@@ -42,7 +43,7 @@ public class SongManagementImpl implements SongManagement {
 
     @Inject SongRepository songs;
     @Inject SongFileRepository files;
-    @Inject FileStorage storage;
+    @Inject ObjectStorages storages;
     @Inject AuditTrail audit;
     @Inject RateLimiter limiter;
     @Inject SongsConfig config;
@@ -137,7 +138,7 @@ public class SongManagementImpl implements SongManagement {
         SongRules.requireAdmin(actor);
         song(songId);
         for (SongFile file : files.findBySong(songId)) {
-            storage.delete(SongRules.objectName(file.id(), file.type()));
+            storage().delete(SongRules.objectName(file.id(), file.type()));
             files.deleteFile(file.id());
         }
         songs.delete(songId);
@@ -161,11 +162,12 @@ public class SongManagementImpl implements SongManagement {
         }
         UUID fileId = UUID.randomUUID();
         var signed =
-                storage.signUpload(
-                        SongRules.objectName(fileId, type),
-                        type.contentType(),
-                        MAX_BYTES,
-                        UPLOAD_VALID);
+                storage()
+                        .signUpload(
+                                SongRules.objectName(fileId, type),
+                                type.contentType(),
+                                MAX_BYTES,
+                                UPLOAD_VALID);
         return new UploadTicket(fileId, signed.url(), signed.headers());
     }
 
@@ -190,10 +192,11 @@ public class SongManagementImpl implements SongManagement {
         }
         String objectName = SongRules.objectName(fileId, type);
         byte[] data =
-                storage.read(objectName, (int) MAX_BYTES)
+                storage()
+                        .read(objectName, (int) MAX_BYTES)
                         .orElseThrow(() -> new InvalidInput("The file was not uploaded"));
         if (data.length > MAX_BYTES || !FileInspector.matches(type, data)) {
-            storage.delete(objectName);
+            storage().delete(objectName);
             LOG.warn("An uploaded file was refused and deleted (not what its type says)");
             throw new InvalidInput(
                     "The file is not a valid " + type.title().toLowerCase() + " file");
@@ -240,7 +243,7 @@ public class SongManagementImpl implements SongManagement {
     public void removeFile(UUID fileId, UserSummary actor) {
         SongRules.requireAdmin(actor);
         SongFile file = file(fileId);
-        storage.delete(SongRules.objectName(file.id(), file.type()));
+        storage().delete(SongRules.objectName(file.id(), file.type()));
         files.deleteFile(fileId);
         record(
                 AuditAction.FILE_REMOVE,
@@ -266,5 +269,10 @@ public class SongManagementImpl implements SongManagement {
                         null,
                         AuditEntry.Result.SUCCESS,
                         details));
+    }
+
+    /** The component's own bucket (ARC-5). */
+    private ObjectStorage storage() {
+        return storages.forBucket(config.filesBucket());
     }
 }

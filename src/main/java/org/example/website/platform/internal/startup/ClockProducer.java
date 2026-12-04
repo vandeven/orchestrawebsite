@@ -1,7 +1,8 @@
 package org.example.website.platform.internal.startup;
 
-import io.quarkus.arc.DefaultBean;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 import java.time.Clock;
 
 /**
@@ -11,8 +12,11 @@ import java.time.Clock;
  */
 public class ClockProducer {
 
+    // A reserve bean (CDI 5, replaces Quarkus' @DefaultBean): used unless a test brings its own
+    // clock. Without @Priority a reserve is switched off, and the production build then fails.
     @Produces
-    @DefaultBean
+    @Reserve
+    @Priority(1)
     Clock clock() {
         return Clock.systemUTC();
     }

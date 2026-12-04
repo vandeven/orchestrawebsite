@@ -10,14 +10,16 @@ import java.util.List;
 import java.util.UUID;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.api.errors.ResourceNotFound;
+import org.example.website.platform.api.storage.ObjectStorage;
+import org.example.website.platform.api.storage.ObjectStorages;
 import org.example.website.songs.api.FileLink;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.Song;
 import org.example.website.songs.api.SongCatalog;
 import org.example.website.songs.api.SongFile;
 import org.example.website.songs.api.SongWithFiles;
+import org.example.website.songs.internal.config.SongsConfig;
 import org.example.website.songs.internal.files.ContentDisposition;
-import org.example.website.songs.internal.files.FileStorage;
 import org.example.website.songs.internal.store.SongFileRepository;
 import org.example.website.songs.internal.store.SongRepository;
 
@@ -33,7 +35,8 @@ public class SongCatalogImpl implements SongCatalog {
 
     @Inject SongRepository songs;
     @Inject SongFileRepository files;
-    @Inject FileStorage storage;
+    @Inject ObjectStorages storages;
+    @Inject SongsConfig config;
     @Inject Clock clock;
 
     @Override
@@ -69,12 +72,18 @@ public class SongCatalogImpl implements SongCatalog {
         // Only audio is played in the page; everything else is always an attachment (HRD-4)
         boolean playInline = inline && file.type() == FileType.AUDIO;
         String url =
-                storage.signDownload(
-                        SongRules.objectName(file.id(), file.type()),
-                        file.type().contentType(),
-                        ContentDisposition.of(
-                                file.displayName(), file.type().extension(), playInline),
-                        LINK_VALID);
+                storage()
+                        .signDownload(
+                                SongRules.objectName(file.id(), file.type()),
+                                file.type().contentType(),
+                                ContentDisposition.of(
+                                        file.displayName(), file.type().extension(), playInline),
+                                LINK_VALID);
         return new FileLink(url, clock.instant().plus(LINK_VALID));
+    }
+
+    /** The component's own bucket (ARC-5). */
+    private ObjectStorage storage() {
+        return storages.forBucket(config.filesBucket());
     }
 }

@@ -13,9 +13,12 @@ import org.example.website.platform.api.LegalConfig;
 import org.example.website.platform.api.PlatformConfig;
 import org.example.website.platform.api.errors.ApplicationError;
 import org.example.website.platform.api.errors.TooManyRequests;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.request.RequestIds;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 /**
  * The one place that turns errors into responses (ARC-8, HOS-32): a friendly English page for
@@ -87,8 +90,34 @@ public class ErrorMapper {
         return response;
     }
 
+    /**
+     * A JSON body that cannot be read (not JSON, or a value of the wrong kind) gets the answer the
+     * JSON endpoints give for every input error, {@code {"error": "…"}}, which the upload scripts
+     * show (ARC-10). The reader reports a broken document wrapped in a 400 and a wrong value as it
+     * is.
+     */
+    @ServerExceptionMapper
+    public Response unreadableJson(MismatchedInputException error) {
+        return notReadable(error);
+    }
+
+    @ServerExceptionMapper
+    public Response unreadableJson(JacksonException error) {
+        return notReadable(error);
+    }
+
+    private static Response notReadable(Exception error) {
+        LOG.debugf("A JSON body could not be read: %s", error.getMessage());
+        return Response.fromResponse(Pages.jsonError("The request is not valid"))
+                .header("Cache-Control", "no-store")
+                .build();
+    }
+
     @ServerExceptionMapper
     public Response web(WebApplicationException error) {
+        if (error.getCause() instanceof JacksonException unreadable) {
+            return notReadable(unreadable);
+        }
         int status = error.getResponse().getStatus();
         if (status < 400) {
             return error.getResponse(); // redirects and the like are not errors

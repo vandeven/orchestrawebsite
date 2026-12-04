@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.util.Optional;
 import java.util.UUID;
 import org.example.website.TestAccounts;
 import org.example.website.accounts.api.users.Role;
@@ -17,12 +18,12 @@ import org.example.website.content.api.images.UploadTicket;
 import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.content.internal.images.ImageFiles;
-import org.example.website.content.internal.images.InMemoryImageStorage;
 import org.example.website.content.internal.store.memory.InMemoryImages;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.TooManyRequests;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ import org.junit.jupiter.api.Test;
 class ImageLibraryTest {
 
     @Inject ImageLibrary library;
-    @Inject InMemoryImageStorage storage;
+    @Inject InMemoryObjectStorages storages;
+    InMemoryObjectStorages.Bucket storage;
     @Inject InMemoryImages images;
     @Inject InMemoryRateLimiter limits;
     @Inject EditableTexts texts;
@@ -42,6 +44,7 @@ class ImageLibraryTest {
 
     @BeforeEach
     void start() {
+        storage = storages.forBucket("images");
         admin = accounts.newUser(Role.ADMIN);
         storage.clear();
         images.clear();
@@ -126,7 +129,10 @@ class ImageLibraryTest {
         assertEquals(30, image.height());
         assertEquals("The band on stage", image.alt());
         assertEquals("https://images.example.test/" + image.id() + ".png", image.url());
-        assertTrue(storage.isCacheable(image.id() + ".png"), "kept for a year by browsers");
+        assertEquals(
+                Optional.of("public, max-age=31536000, immutable"),
+                storage.cacheControl(image.id() + ".png"),
+                "kept for a year by browsers");
         assertEquals(1, library.list().size());
     }
 

@@ -26,6 +26,8 @@ import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.TooManyRequests;
 import org.example.website.platform.api.limits.RateLimiter;
+import org.example.website.platform.api.storage.ObjectStorage;
+import org.example.website.platform.api.storage.ObjectStorages;
 import org.jboss.logging.Logger;
 
 /**
@@ -43,7 +45,10 @@ public class ImageLibraryImpl implements ImageLibrary {
 
     private static final Duration UPLOAD_VALID = Duration.ofMinutes(15);
 
-    @Inject ImageStorage storage;
+    /** Browsers may keep an image for a year: a file never changes under its name (HOS-22). */
+    static final String CACHE_FOR_A_YEAR = "public, max-age=31536000, immutable";
+
+    @Inject ObjectStorages storages;
     @Inject ImageRepository repository;
     @Inject EditableTexts texts;
     @Inject AuditTrail audit;
@@ -64,7 +69,9 @@ public class ImageLibraryImpl implements ImageLibrary {
         }
         UUID id = UUID.randomUUID();
         var signed =
-                storage.signUpload(objectName(id, extension), contentType, MAX_BYTES, UPLOAD_VALID);
+                storage()
+                        .signUpload(
+                                objectName(id, extension), contentType, MAX_BYTES, UPLOAD_VALID);
         return new UploadTicket(id, signed.url(), signed.headers());
     }
 
@@ -79,7 +86,8 @@ public class ImageLibraryImpl implements ImageLibrary {
         }
         String objectName = objectName(id, extension);
         byte[] data =
-                storage.read(objectName, (int) MAX_BYTES)
+                storage()
+                        .read(objectName, (int) MAX_BYTES)
                         .orElseThrow(() -> new InvalidInput("The image was not uploaded"));
         if (data.length > MAX_BYTES) {
             reject(objectName, "too large");
@@ -93,7 +101,7 @@ public class ImageLibraryImpl implements ImageLibrary {
         if (width < 1 || height < 1 || width > MAX_PIXELS || height > MAX_PIXELS) {
             reject(objectName, "wrong size in pixels");
         }
-        storage.makeCacheable(objectName);
+        storage().setCacheControl(objectName, CACHE_FOR_A_YEAR);
         ImageRecord record =
                 new ImageRecord(
                         id,
@@ -142,7 +150,7 @@ public class ImageLibraryImpl implements ImageLibrary {
     public void delete(UUID id, UserSummary actor) {
         ImageRecord record =
                 repository.find(id).orElseThrow(() -> new ResourceNotFound("No such image"));
-        storage.delete(record.objectName());
+        storage().delete(record.objectName());
         repository.delete(id);
         LOG.infof("Image %s deleted", id);
         audit.record(
@@ -210,12 +218,17 @@ public class ImageLibraryImpl implements ImageLibrary {
 
     /** A file that is not acceptable is removed right away (HOS-14). */
     private void reject(String objectName, String why) {
-        storage.delete(objectName);
+        storage().delete(objectName);
         LOG.warnf("An uploaded image was refused and deleted (%s)", why);
         throw new InvalidInput("The file is not an acceptable image");
     }
 
     private static AuditEntry.Person person(UserSummary actor) {
         return new AuditEntry.Person(actor.id(), actor.email(), actor.role().name());
+    }
+
+    /** The component's own bucket (ARC-5). */
+    private ObjectStorage storage() {
+        return storages.forBucket(config.imagesBucket());
     }
 }

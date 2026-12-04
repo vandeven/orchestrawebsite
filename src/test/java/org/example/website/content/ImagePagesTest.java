@@ -17,9 +17,9 @@ import org.example.website.content.api.images.ImageLibrary;
 import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.content.internal.images.ImageFiles;
-import org.example.website.content.internal.images.InMemoryImageStorage;
 import org.example.website.content.internal.store.memory.InMemoryImages;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 @QuarkusTest
 class ImagePagesTest {
 
-    @Inject InMemoryImageStorage storage;
+    @Inject InMemoryObjectStorages storages;
+    InMemoryObjectStorages.Bucket storage;
     @Inject InMemoryImages images;
     @Inject InMemoryRateLimiter limits;
     @Inject EditableTexts texts;
@@ -42,6 +43,7 @@ class ImagePagesTest {
     @BeforeEach
     @AfterEach
     void clean() {
+        storage = storages.forBucket("images");
         storage.clear();
         images.clear();
         limits.clear();
@@ -111,12 +113,7 @@ class ImagePagesTest {
                         .statusCode());
         assertEquals(
                 403, json(level).body("{}").post("/edit/images/" + id + "/complete").statusCode());
-        assertEquals(
-                403,
-                as(level)
-                        .formParam("confirm", "yes")
-                        .post("/edit/images/" + id + "/delete")
-                        .statusCode());
+        assertEquals(403, as(level).post("/edit/images/" + id + "/delete").statusCode());
     }
 
     // The upload requests
@@ -273,22 +270,20 @@ class ImagePagesTest {
     }
 
     @Test
-    void deletingNeedsTheConfirmationFieldAndRemovesTheImageForGood() {
+    void deletingIsAPostFromThisSiteAndRemovesTheImageForGood() {
         String id = addImage(ImageFiles.png(10, 10), "image/png", "x", false);
-        assertEquals(400, as("ADMIN").post("/edit/images/" + id + "/delete").statusCode());
+        assertEquals(200, as("ADMIN").get("/edit/images/" + id + "/delete").statusCode());
         assertEquals(
-                400,
-                as("ADMIN")
-                        .formParam("confirm", "no")
+                403,
+                given().redirects()
+                        .follow(false)
+                        .header("Cookie", accounts.cookie(Role.ADMIN))
+                        .header("Origin", "https://evil.example")
                         .post("/edit/images/" + id + "/delete")
                         .statusCode());
-        assertEquals(
-                405,
-                as("ADMIN").get("/edit/images/" + id + "/delete").statusCode() == 200 ? 405 : 0);
-        assertTrue(storage.exists(id + ".png"));
+        assertTrue(storage.exists(id + ".png"), "the page and another site delete nothing");
 
-        Response deleted =
-                as("ADMIN").formParam("confirm", "yes").post("/edit/images/" + id + "/delete");
+        Response deleted = as("ADMIN").post("/edit/images/" + id + "/delete");
         assertEquals(303, deleted.statusCode());
         assertTrue(deleted.header("Location").endsWith("/edit/images?notice=deleted"));
         assertFalse(storage.exists(id + ".png"));
@@ -299,11 +294,6 @@ class ImagePagesTest {
     @Test
     void anImageIdThatIsNotAnIdIsNotFound() {
         assertEquals(404, as("ADMIN").get("/edit/images/not-an-id/delete").statusCode());
-        assertEquals(
-                404,
-                as("ADMIN")
-                        .formParam("confirm", "yes")
-                        .post("/edit/images/not-an-id/delete")
-                        .statusCode());
+        assertEquals(404, as("ADMIN").post("/edit/images/not-an-id/delete").statusCode());
     }
 }

@@ -14,7 +14,8 @@ import org.jboss.logging.Logger;
 
 /**
  * The email service of the application (ARC-6, ARC-11). The configuration is checked when the
- * application starts and the application refuses to start when it is invalid.
+ * application starts (the annotations on {@link MailConfig} by Quarkus, the rest here) and the
+ * application refuses to start when it is invalid.
  */
 @ApplicationScoped
 public class MailerBeans {
@@ -33,9 +34,6 @@ public class MailerBeans {
                         config.provider(),
                         config.allowOutbox(),
                         LaunchMode.current() == LaunchMode.NORMAL,
-                        config.senderAddress(),
-                        config.senderName(),
-                        config.replyTo(),
                         config.brevoApiKey(),
                         config.brevoUrl());
         if (!problems.isEmpty()) {
