@@ -203,6 +203,11 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 
 **Done when** `accounts/internal` has only `store` below it and `ArchitectureTest` has no rules inside a component.
 
+**As built (2026-12-04).** As planned, with these details:
+- 19 of the 20 classes became package-private: nothing outside `accounts/internal` uses them (the other packages and the tests reach them through the `api` and CDI). `AccountsConfig` stays `public`, because Quarkus checks a `@ConfigMapping` with Bean Validation from its own package and fails to start with `IllegalAccessError` when the interface is package-private. `TestAccountsConfig` is package-private.
+- One new `package-info.java` for `accounts/internal` lists which classes belong to login, recovery, users, passwords and tokens, so the grouping the packages gave is still written down.
+- `onlyThePlatformStorageUsesCloudStorage` stays: it is a rule about a library (ARC-6, SIM-4) that applies to every component, not a rule between packages inside one.
+
 ## SIM-8: Thinner web layer
 **Now.** Fourteen resources each build their responses by hand: `page()`, `redirect()`, `uuid()`, `actor()`, `Cache-Control: no-store` and `.data("currentPath", …)` are copied between them (twelve times in `SongManagementResource` alone). Templates get their data as untyped `.data(...)` chains, sometimes repeated in one class. The JSON endpoints parse `JsonObject` by hand.
 
@@ -233,4 +238,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-6 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-7 and SIM-8 not started.
+Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 not started.

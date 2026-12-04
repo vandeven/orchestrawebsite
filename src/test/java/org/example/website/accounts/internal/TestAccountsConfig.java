@@ -1,9 +1,7 @@
 package org.example.website.accounts.internal;
 
-import org.example.website.accounts.internal.config.AccountsConfig;
-
 /** The accounts configuration with values that tests can change. */
-public final class TestAccountsConfig implements AccountsConfig {
+final class TestAccountsConfig implements AccountsConfig {
     public static final String PEPPER = "FAKE-NOT-A-SECRET-pepper-0123456789abcdef-ABCDEF";
 
     public String masterEmail = "master@example.test";
