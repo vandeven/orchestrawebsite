@@ -79,9 +79,7 @@ class EditPagesTest {
                             .post("/edit/about/" + action)
                             .statusCode());
         }
-        assertEquals(
-                status,
-                as(level).formParam("confirm", "yes").post("/edit/about/clear").statusCode());
+        assertEquals(status, as(level).post("/edit/about/clear").statusCode());
         assertTrue(texts.get(TextKey.ABOUT).isEmpty());
     }
 
@@ -272,16 +270,20 @@ class EditPagesTest {
     }
 
     @Test
-    void clearingWorksOnlyWithTheConfirmationField() {
+    void clearingIsAPostFromThisSiteOnly() {
         texts.save(TextKey.AUDITION, "<p>Auditions</p>", accounts.newUser(Role.ADMIN));
-        assertEquals(400, as("ADMIN").post("/edit/audition/clear").statusCode());
-        assertEquals(
-                400,
-                as("ADMIN").formParam("confirm", "no").post("/edit/audition/clear").statusCode());
         assertEquals(405, as("ADMIN").get("/edit/audition/clear").statusCode());
+        assertEquals(
+                403,
+                given().redirects()
+                        .follow(false)
+                        .header("Cookie", accounts.cookie(Role.ADMIN))
+                        .header("Origin", "https://evil.example")
+                        .post("/edit/audition/clear")
+                        .statusCode());
         assertEquals("<p>Auditions</p>", texts.get(TextKey.AUDITION).html());
 
-        Response cleared = as("ADMIN").formParam("confirm", "yes").post("/edit/audition/clear");
+        Response cleared = as("ADMIN").post("/edit/audition/clear");
         assertEquals(303, cleared.statusCode());
         assertTrue(cleared.header("Location").endsWith("/edit?notice=cleared"));
         assertTrue(texts.get(TextKey.AUDITION).isEmpty());

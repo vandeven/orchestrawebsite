@@ -21,12 +21,10 @@ import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.access.Destructive;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.support.AmsterdamTime;
-import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
 
@@ -166,8 +164,7 @@ public class EditResource {
 
     @POST
     @Path("{key}/clear")
-    @Destructive
-    public Response clear(@RestPath String key, @RestForm String confirm) {
+    public Response clear(@RestPath String key) {
         TextKey textKey = key(key);
         texts.clear(textKey, actor());
         return redirect("/edit", "cleared");

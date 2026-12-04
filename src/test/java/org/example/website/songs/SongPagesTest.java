@@ -69,6 +69,15 @@ class SongPagesTest {
                 : spec.header("Cookie", accounts.cookie(Role.valueOf(level)));
     }
 
+    /** A logged-in admin whose browser sends a request that another site made. */
+    private RequestSpecification fromAnotherSite() {
+        return given().redirects()
+                .follow(false)
+                .accept("text/html")
+                .header("Cookie", accounts.cookie(Role.ADMIN))
+                .header("Origin", "https://evil.example");
+    }
+
     private RequestSpecification json(String level) {
         return as(level).accept("application/json").contentType("application/json");
     }
@@ -117,7 +126,7 @@ class SongPagesTest {
         assertEquals(403, as(level).formParam("title", "x").post(s).statusCode());
         assertEquals(403, as(level).post(s + "/archive").statusCode());
         assertEquals(403, as(level).post(s + "/unarchive").statusCode());
-        assertEquals(403, as(level).formParam("confirm", "yes").post(s + "/delete").statusCode());
+        assertEquals(403, as(level).post(s + "/delete").statusCode());
         assertEquals(403, json(level).body("{}").post(s + "/files/upload-url").statusCode());
         assertEquals(
                 403,
@@ -126,11 +135,7 @@ class SongPagesTest {
                         .post("/songs/manage/files/" + file.id() + "/rename")
                         .statusCode());
         assertEquals(
-                403,
-                as(level)
-                        .formParam("confirm", "yes")
-                        .post("/songs/manage/files/" + file.id() + "/remove")
-                        .statusCode());
+                403, as(level).post("/songs/manage/files/" + file.id() + "/remove").statusCode());
         assertEquals(1, management.all(admin).size());
         assertEquals(1, management.find(song.id(), admin).files().size());
     }
@@ -329,18 +334,10 @@ class SongPagesTest {
                 confirm.selectFirst("main form").attr("action"));
         assertEquals(1, storage.count(), "looking at the page deletes nothing");
 
-        assertEquals(400, as("ADMIN").post("/songs/manage/" + song.id() + "/delete").statusCode());
         assertEquals(
-                400,
-                as("ADMIN")
-                        .formParam("confirm", "no")
-                        .post("/songs/manage/" + song.id() + "/delete")
-                        .statusCode());
-        assertEquals(1, storage.count());
-        Response deleted =
-                as("ADMIN")
-                        .formParam("confirm", "yes")
-                        .post("/songs/manage/" + song.id() + "/delete");
+                403, fromAnotherSite().post("/songs/manage/" + song.id() + "/delete").statusCode());
+        assertEquals(1, storage.count(), "a request from another site deletes nothing");
+        Response deleted = as("ADMIN").post("/songs/manage/" + song.id() + "/delete");
         assertEquals(303, deleted.statusCode());
         assertEquals(0, storage.count());
         assertTrue(management.all(admin).isEmpty());
@@ -433,15 +430,15 @@ class SongPagesTest {
 
         Document confirm = body(as("ADMIN").get("/songs/manage/files/" + file.id() + "/remove"));
         assertTrue(confirm.text().contains("Tenor 2") && confirm.text().contains("Ave Maria"));
+        assertEquals(1, storage.count(), "looking at the page removes nothing");
         assertEquals(
-                400, as("ADMIN").post("/songs/manage/files/" + file.id() + "/remove").statusCode());
-        assertEquals(1, storage.count());
-        assertEquals(
-                303,
-                as("ADMIN")
-                        .formParam("confirm", "yes")
+                403,
+                fromAnotherSite()
                         .post("/songs/manage/files/" + file.id() + "/remove")
                         .statusCode());
+        assertEquals(1, storage.count(), "a request from another site removes nothing");
+        assertEquals(
+                303, as("ADMIN").post("/songs/manage/files/" + file.id() + "/remove").statusCode());
         assertEquals(0, storage.count());
         assertTrue(management.find(song.id(), admin).files().isEmpty());
     }

@@ -2,7 +2,6 @@ package org.example.website.accounts.api.users;
 
 import java.util.List;
 import java.util.UUID;
-import org.example.website.platform.api.access.DestroysData;
 
 /**
  * What admins and the master can do with users (USR-1 to USR-13, USR-22 to USR-24). Every method
@@ -67,14 +66,11 @@ public interface UserManagement {
     void resendRecovery(UUID actorId, UUID targetId);
 
     /** Removes a user and all their sessions (USR-9, USR-12). */
-    @DestroysData
     void remove(UUID actorId, UUID targetId);
 
     /** Makes a member an admin (USR-10). */
-    @DestroysData
     void makeAdmin(UUID actorId, UUID targetId);
 
     /** Takes admin rights away from an admin: the master only (USR-12). */
-    @DestroysData
     void makeMember(UUID actorId, UUID targetId);
 }

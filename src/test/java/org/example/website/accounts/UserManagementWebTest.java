@@ -120,18 +120,13 @@ class UserManagementWebTest {
                         "/users")) {
             assertEquals(
                     403,
-                    as(member)
-                            .formParam("confirm", "yes")
-                            .formParam("email", "x@example.test")
-                            .post(path)
-                            .statusCode(),
+                    as(member).formParam("email", "x@example.test").post(path).statusCode(),
                     path);
             assertEquals(
                     403,
                     given().redirects()
                             .follow(false)
                             .header("Origin", TestAccounts.ORIGIN)
-                            .formParam("confirm", "yes")
                             .post(path)
                             .statusCode(),
                     "anonymous POST " + path);
@@ -378,7 +373,7 @@ class UserManagementWebTest {
         assertEquals(
                 "Remove user", controls.get(1).text(), "a clearly named button, never just OK");
         assertTrue(controls.get(1).hasClass("button-danger"));
-        assertEquals("yes", page.selectFirst("input[name=confirm]").val());
+        assertTrue(page.select("input[name=confirm]").isEmpty(), "no confirmation field (SIM-6)");
         assertEquals(
                 "/users/" + member.id() + "/remove", page.selectFirst("main form").attr("action"));
     }
@@ -419,33 +414,23 @@ class UserManagementWebTest {
         assertEquals(Role.MEMBER, users.find(member.id()).orElseThrow().role());
     }
 
-    // The server does not trust the dialog (ARC-17)
+    // Only a POST from this site changes anything (ARC-17)
 
     @ParameterizedTest
-    @CsvSource({"remove", "make-admin"})
-    void withoutTheConfirmationFieldNothingHappens(String action) {
-        UserSummary member = accounts.newUser(Role.MEMBER);
-        String path = "/users/" + member.id() + "/" + action;
-        assertEquals(400, as(adminCookie).post(path).statusCode(), "no field");
-        assertEquals(
-                400,
-                as(adminCookie).formParam("confirm", "no").post(path).statusCode(),
-                "wrong value");
-        assertEquals(400, as(adminCookie).formParam("confirm", "true").post(path).statusCode());
-        assertEquals(
-                400,
-                as(adminCookie).queryParam("confirm", "yes").post(path).statusCode(),
-                "a query string does not count");
-        assertTrue(users.find(member.id()).isPresent());
-        assertEquals(Role.MEMBER, users.find(member.id()).orElseThrow().role());
-    }
-
-    @Test
-    void takingAwayAdminRightsAlsoNeedsTheConfirmationField() {
-        UserSummary otherAdmin = accounts.newUser(Role.ADMIN);
-        String path = "/users/" + otherAdmin.id() + "/make-member";
-        assertEquals(400, as(masterCookie).post(path).statusCode());
-        assertEquals(Role.ADMIN, users.find(otherAdmin.id()).orElseThrow().role());
+    @CsvSource({"remove,MEMBER", "make-admin,MEMBER", "make-member,ADMIN"})
+    void neitherTheConfirmationPageNorAnotherSiteChangesAnything(String action, Role role) {
+        UserSummary user = accounts.newUser(role);
+        String path = "/users/" + user.id() + "/" + action;
+        assertEquals(200, as(masterCookie).get(path).statusCode(), "the confirmation page");
+        given().redirects()
+                .follow(false)
+                .accept("text/html")
+                .header("Cookie", masterCookie)
+                .header("Origin", "https://evil.example")
+                .post(path)
+                .then()
+                .statusCode(403);
+        assertEquals(role, users.find(user.id()).orElseThrow().role());
     }
 
     // The actions (USR-9 to USR-13), sent directly to the server
@@ -454,7 +439,6 @@ class UserManagementWebTest {
     void anAdminRemovesAMember() {
         UserSummary member = accounts.newUser(Role.MEMBER);
         as(adminCookie)
-                .formParam("confirm", "yes")
                 .post("/users/" + member.id() + "/remove")
                 .then()
                 .statusCode(303)
@@ -472,11 +456,7 @@ class UserManagementWebTest {
         UserSummary member = accounts.newUser(Role.MEMBER);
         String memberCookie = cookieOf(member);
         as(memberCookie).get("/members").then().statusCode(200);
-        as(adminCookie)
-                .formParam("confirm", "yes")
-                .post("/users/" + member.id() + "/remove")
-                .then()
-                .statusCode(303);
+        as(adminCookie).post("/users/" + member.id() + "/remove").then().statusCode(303);
         as(memberCookie).get("/members").then().statusCode(303);
     }
 
@@ -486,7 +466,6 @@ class UserManagementWebTest {
         String memberCookie = cookieOf(member);
         as(memberCookie).get("/users").then().statusCode(403);
         as(adminCookie)
-                .formParam("confirm", "yes")
                 .post("/users/" + member.id() + "/make-admin")
                 .then()
                 .statusCode(303)
@@ -507,15 +486,11 @@ class UserManagementWebTest {
                         "/users/" + masterId + "/make-member",
                         "/users/" + masterId + "/make-admin",
                         "/users/" + otherAdmin.id() + "/make-admin")) {
-            assertEquals(
-                    403, as(adminCookie).formParam("confirm", "yes").post(path).statusCode(), path);
+            assertEquals(403, as(adminCookie).post(path).statusCode(), path);
         }
         assertEquals(
                 403,
-                as(masterCookie)
-                        .formParam("confirm", "yes")
-                        .post("/users/" + masterId + "/remove")
-                        .statusCode(),
+                as(masterCookie).post("/users/" + masterId + "/remove").statusCode(),
                 "not even the master");
         assertEquals(Role.ADMIN, users.find(otherAdmin.id()).orElseThrow().role());
         assertEquals(Role.MASTER, users.find(masterId).orElseThrow().role());
@@ -525,14 +500,9 @@ class UserManagementWebTest {
     void theMasterRemovesAnAdminAndTakesAwayAdminRights() {
         UserSummary toRemove = accounts.newUser(Role.ADMIN);
         UserSummary toDemote = accounts.newUser(Role.ADMIN);
-        as(masterCookie)
-                .formParam("confirm", "yes")
-                .post("/users/" + toRemove.id() + "/remove")
-                .then()
-                .statusCode(303);
+        as(masterCookie).post("/users/" + toRemove.id() + "/remove").then().statusCode(303);
         assertTrue(users.find(toRemove.id()).isEmpty());
         as(masterCookie)
-                .formParam("confirm", "yes")
                 .post("/users/" + toDemote.id() + "/make-member")
                 .then()
                 .statusCode(303)
@@ -545,11 +515,7 @@ class UserManagementWebTest {
         UserSummary victim = accounts.newUser(Role.ADMIN);
         String victimCookie = cookieOf(victim);
         as(victimCookie).get("/users").then().statusCode(200);
-        as(masterCookie)
-                .formParam("confirm", "yes")
-                .post("/users/" + victim.id() + "/make-member")
-                .then()
-                .statusCode(303);
+        as(masterCookie).post("/users/" + victim.id() + "/make-member").then().statusCode(303);
         as(victimCookie).get("/users").then().statusCode(403);
     }
 
@@ -583,7 +549,6 @@ class UserManagementWebTest {
         assertEquals(
                 404,
                 as(adminCookie)
-                        .formParam("confirm", "yes")
                         .post("/users/" + id.replace(" ", "%20").replace("'", "%27") + "/remove")
                         .statusCode());
     }
@@ -591,9 +556,7 @@ class UserManagementWebTest {
     @Test
     void anUnknownUserIsNotFound() {
         String path = "/users/" + UUID.randomUUID();
-        assertEquals(
-                404,
-                as(adminCookie).formParam("confirm", "yes").post(path + "/remove").statusCode());
+        assertEquals(404, as(adminCookie).post(path + "/remove").statusCode());
         assertEquals(404, as(adminCookie).get(path + "/remove").statusCode());
     }
 
@@ -605,7 +568,6 @@ class UserManagementWebTest {
                 .accept("text/html")
                 .header("Cookie", adminCookie)
                 .header("Origin", "https://evil.example")
-                .formParam("confirm", "yes")
                 .post("/users/" + member.id() + "/remove")
                 .then()
                 .statusCode(403);
@@ -613,7 +575,6 @@ class UserManagementWebTest {
                 .follow(false)
                 .accept("text/html")
                 .header("Cookie", adminCookie)
-                .formParam("confirm", "yes")
                 .post("/users/" + member.id() + "/remove")
                 .then()
                 .statusCode(403);
@@ -638,7 +599,7 @@ class UserManagementWebTest {
         assertEquals("button", buttons.get(0).attr("type"));
         assertEquals("submit", buttons.get(1).attr("type"));
         assertTrue(buttons.get(1).hasClass("button-danger"));
-        assertEquals("yes", dialog.selectFirst("input[name=confirm]").val());
+        assertTrue(dialog.select("input[name=confirm]").isEmpty(), "no confirmation field");
 
         Element remove = row(page, member.email()).selectFirst("a[data-confirm][href$=/remove]");
         assertEquals(

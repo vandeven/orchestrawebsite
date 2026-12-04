@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.example.website.accounts.api.users.UserSummary;
-import org.example.website.platform.api.access.DestroysData;
 
 /** The image library (EDT-9 to EDT-17, HOS-14, HOS-22). Only admins and the master use it. */
 public interface ImageLibrary {
@@ -53,6 +52,5 @@ public interface ImageLibrary {
      *
      * @throws org.example.website.platform.api.errors.ResourceNotFound when there is no such image
      */
-    @DestroysData
     void delete(UUID id, UserSummary actor);
 }

@@ -24,7 +24,6 @@ import org.example.website.accounts.api.users.UserManagement.Sort;
 import org.example.website.accounts.api.users.UserManagement.UserRow;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.access.Destructive;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.Conflict;
 import org.example.website.platform.api.errors.InvalidInput;
@@ -157,8 +156,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/remove")
-    @Destructive
-    public Response remove(@RestPath String id, @RestForm String confirm) {
+    public Response remove(@RestPath String id) {
         management.remove(actor(), userId(id));
         return redirect("removed");
     }
@@ -182,8 +180,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/make-admin")
-    @Destructive
-    public Response makeAdmin(@RestPath String id, @RestForm String confirm) {
+    public Response makeAdmin(@RestPath String id) {
         management.makeAdmin(actor(), userId(id));
         return redirect("made-admin");
     }
@@ -205,8 +202,7 @@ public class UserManagementResource {
 
     @POST
     @Path("{id}/make-member")
-    @Destructive
-    public Response makeMember(@RestPath String id, @RestForm String confirm) {
+    public Response makeMember(@RestPath String id) {
         management.makeMember(actor(), userId(id));
         return redirect("made-member");
     }

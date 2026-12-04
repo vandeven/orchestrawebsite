@@ -20,7 +20,6 @@ import org.example.website.accounts.api.login.CurrentUser;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.access.Destructive;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
@@ -210,8 +209,7 @@ public class SongManagementResource {
 
     @POST
     @Path("{id}/delete")
-    @Destructive
-    public Response delete(@PathParam("id") String id, @RestForm String confirm) {
+    public Response delete(@PathParam("id") String id) {
         management.delete(uuid(id), actor());
         return redirect("/songs/manage", "deleted");
     }
@@ -311,8 +309,7 @@ public class SongManagementResource {
 
     @POST
     @Path("files/{fileId}/remove")
-    @Destructive
-    public Response remove(@PathParam("fileId") String fileId, @RestForm String confirm) {
+    public Response remove(@PathParam("fileId") String fileId) {
         UUID id = uuid(fileId);
         UUID songId = songOf(id);
         management.removeFile(id, actor());
