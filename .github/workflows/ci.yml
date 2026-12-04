@@ -27,7 +27,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+      # The Maven repository and the Maven download of the wrapper, so Maven Central is only asked for
+      # what changed (it answers bursts with 429). A change to pom.xml still restores the last cache
+      # (restore-keys) instead of starting empty, which setup-java's own cache would do.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
       # The adapter tests of the Firestore stores run against the real emulator (ARC-6). It is the
       # same image and digest as scripts/firestore-emulator.sh.
       - name: Start the Firestore emulator
@@ -66,7 +76,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: maven
+      # The Maven repository and the Maven download of the wrapper, so Maven Central is only asked for
+      # what changed (it answers bursts with 429). A change to pom.xml still restores the last cache
+      # (restore-keys) instead of starting empty, which setup-java's own cache would do.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
       - name: Package the application
         run: ./mvnw -B -ntp -DskipTests package
       - name: Build the image
