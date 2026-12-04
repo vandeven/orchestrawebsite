@@ -190,18 +190,20 @@ class AccountServiceTest {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String session = sessionOf(user);
         String address = visitor();
-        assertThrows(
-                CurrentPasswordIncorrect.class,
-                () -> account.changePassword(session, "wrong-one-xyz", NEW, address));
+        for (int i = 0; i < 5; i++) { // the fifth failure makes the visitor wait (LOG-13)
+            assertThrows(
+                    CurrentPasswordIncorrect.class,
+                    () -> account.changePassword(session, "wrong-one-xyz", NEW, address));
+        }
         TooManyRequests wait =
                 assertThrows(
                         TooManyRequests.class,
                         () -> account.changePassword(session, TestAccounts.PASSWORD, NEW, address));
         assertEquals(
-                1,
+                300,
                 wait.retryAfterSeconds(),
                 "even the right current password is refused during the wait");
-        clock.advance(Duration.ofSeconds(2));
+        clock.advance(Duration.ofMinutes(5));
         account.changePassword(session, TestAccounts.PASSWORD, NEW, address);
         assertTrue(login.login(user.email(), NEW) instanceof LoginResult.LoggedIn);
     }
@@ -211,18 +213,22 @@ class AccountServiceTest {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String session = sessionOf(user);
         String address = visitor();
-        // a failed change makes a login from the same visitor wait
-        assertThrows(
-                CurrentPasswordIncorrect.class,
-                () -> account.changePassword(session, "wrong-one-xyz", NEW, address));
+        // failed changes count toward the login limit of the same visitor
+        for (int i = 0; i < 5; i++) {
+            assertThrows(
+                    CurrentPasswordIncorrect.class,
+                    () -> account.changePassword(session, "wrong-one-xyz", NEW, address));
+        }
         assertTrue(
                 login.login(user.email(), TestAccounts.PASSWORD, address)
                         instanceof LoginResult.Throttled);
-        clock.advance(Duration.ofSeconds(2));
-        // and a failed login makes a change wait
-        assertTrue(
-                login.login(user.email(), "wrong-again-xyz", address)
-                        instanceof LoginResult.Failed);
+        clock.advance(Duration.ofMinutes(5));
+        // and failed logins make a change wait
+        for (int i = 0; i < 5; i++) {
+            assertTrue(
+                    login.login(user.email(), "wrong-again-xyz", address)
+                            instanceof LoginResult.Failed);
+        }
         assertThrows(
                 TooManyRequests.class,
                 () -> account.changePassword(session, TestAccounts.PASSWORD, NEW, address));

@@ -35,31 +35,33 @@ public interface AccountsConfig {
     int maxConcurrentHashes();
 
     /**
-     * The wait after the first failed login of an account from one visitor; it doubles after that
-     * (LOG-13).
+     * Failed logins for one account from one visitor before that visitor must wait for the rest of
+     * {@link #accountVisitorPeriod()} (LOG-13). A right password resets it.
      */
-    @WithDefault("PT1S")
-    Duration firstDelay();
+    @WithDefault("5")
+    @Min(1)
+    int accountVisitorFailures();
 
-    /** The longest wait of that kind. */
+    /** The counting period of one account from one visitor, and so the longest wait. */
     @WithDefault("PT5M")
-    Duration maxDelay();
-
-    /** The counting period of the failure limits. The counters expire after it. */
-    @WithDefault("PT1H")
-    Duration window();
-
-    /** Failed logins for one account from all visitors together before it is slowed down. */
-    @WithDefault("100")
-    int accountFailuresPerWindow();
-
-    /** The time between attempts for a slowed down account. */
-    @WithDefault("PT30S")
-    Duration accountSlowdown();
+    Duration accountVisitorPeriod();
 
     /** Failed logins from one visitor across all accounts before that visitor is refused. */
     @WithDefault("200")
-    int visitorFailuresPerWindow();
+    @Min(1)
+    int visitorFailures();
+
+    /**
+     * Failed logins for one account from everybody before the owner is alerted. Nobody is slowed
+     * down by it, so nobody can lock a member out on purpose.
+     */
+    @WithDefault("100")
+    @Min(1)
+    int accountAlertFailures();
+
+    /** The counting period of the visitor and the account counters. */
+    @WithDefault("PT1H")
+    Duration failurePeriod();
 
     /**
      * A recovery request takes at least this long, so its time does not show whether an email was

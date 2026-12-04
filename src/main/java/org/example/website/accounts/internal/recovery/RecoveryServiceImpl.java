@@ -27,6 +27,7 @@ import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.ServiceUnavailable;
 import org.example.website.platform.api.errors.TooManyRequests;
+import org.example.website.platform.api.limits.RateLimiter;
 import org.example.website.platform.api.mail.Email;
 import org.example.website.platform.api.mail.EmailLayout;
 import org.example.website.platform.api.mail.Mailer;
@@ -55,7 +56,7 @@ class RecoveryServiceImpl implements RecoveryService {
     @Inject UserService userService;
     @Inject PasswordPolicy policy;
     @Inject Mailer mailer;
-    @Inject RequestCounter counter;
+    @Inject RateLimiter limiter;
     @Inject Fingerprints fingerprints;
     @Inject PlatformConfig platform;
     @Inject AccountsConfig config;
@@ -68,7 +69,7 @@ class RecoveryServiceImpl implements RecoveryService {
             String normalized = AccountsRules.normalizeEmail(email);
             if (clientAddress != null) {
                 var visitor =
-                        counter.hit(
+                        limiter.hit(
                                 "recovery-visitor:" + fingerprints.address(clientAddress), PERIOD);
                 if (visitor.count() > REQUESTS_PER_VISITOR) {
                     LOG.warn("Recovery requests refused: one visitor asked too often");
@@ -83,7 +84,7 @@ class RecoveryServiceImpl implements RecoveryService {
             // Counted for every address, also unknown ones, so the limit shows nothing about
             // accounts
             var perAddress =
-                    counter.hit("recovery-account:" + fingerprints.email(normalized), PERIOD);
+                    limiter.hit("recovery-account:" + fingerprints.email(normalized), PERIOD);
             if (perAddress.count() > EMAILS_PER_ADDRESS) {
                 LOG.warn("Recovery email not sent: the limit per address was reached");
                 return;
@@ -210,7 +211,7 @@ class RecoveryServiceImpl implements RecoveryService {
         if (clientAddress == null) {
             return;
         }
-        var visitor = counter.hit("recovery-link:" + fingerprints.address(clientAddress), PERIOD);
+        var visitor = limiter.hit("recovery-link:" + fingerprints.address(clientAddress), PERIOD);
         if (visitor.count() > WRONG_LINKS_PER_VISITOR) {
             LOG.warn("Recovery links refused: one visitor used too many wrong links");
             throw new TooManyRequests(

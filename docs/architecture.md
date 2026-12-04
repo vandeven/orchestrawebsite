@@ -96,14 +96,14 @@ accounts/internal/
   config/      AccountsConfig                       the settings (bottom layer, knows nothing else)
   passwords/   Argon2PasswordHasher, PasswordHasher, CommonPasswords    building block
   security/    SessionTokens, Fingerprints                              building block
-  store/       UserRecord, SessionRecord, ...Repository, AttemptStore, AccountsStorage
+  store/       UserRecord, SessionRecord, ...Repository, AccountsStorage
     memory/    InMemoryStorage                      for tests and development
     firestore/ FirestoreUsers, FirestoreSessions, ...                   the real database
   login/       LoginServiceImpl, LoginThrottle, SessionVisitorAccess    a feature
-  recovery/    RecoveryServiceImpl, RequestCounter, Pacer               a feature
+  recovery/    RecoveryServiceImpl, Pacer                               a feature
   users/       UserServiceImpl, UserManagementImpl, AccountServiceImpl, MasterAccountSetup   the top layer
 ```
-`platform` follows the same idea with flat, independent packages instead of layers: its `api` is split into `errors`, `access`, `mail`, `request`, `support` and `database`, and its `internal` into `access`, `http`, `mail`, `database` and `startup`, which do not use each other. The `accounts` api has the same shape: `users` (the people and roles, the base), `login` (uses `users`), `recovery` and `rules` (each standing alone). Each package has a `package-info.java` that says in a few lines what it is for. A login request goes `accounts/web/LoginResource` to `api/LoginService`, then `login/LoginServiceImpl`, which uses `passwords` (check), `login/LoginThrottle` (limits, kept through `store/AttemptStore`) and `store/UserRepository` and `SessionRepository`. Which implementation sits behind the repositories, memory or Firestore, is decided in one place, `store/AccountsStorage`.
+`platform` follows the same idea with flat, independent packages instead of layers: its `api` is split into `errors`, `access`, `mail`, `request`, `support` and `database`, and its `internal` into `access`, `http`, `mail`, `database` and `startup`, which do not use each other. The `accounts` api has the same shape: `users` (the people and roles, the base), `login` (uses `users`), `recovery` and `rules` (each standing alone). Each package has a `package-info.java` that says in a few lines what it is for. A login request goes `accounts/web/LoginResource` to `api/LoginService`, then `login/LoginServiceImpl`, which uses `passwords` (check), `login/LoginThrottle` (limits, kept in the platform `RateLimiter`) and `store/UserRepository` and `SessionRepository`. Which implementation sits behind the repositories, memory or Firestore, is decided in one place, `store/AccountsStorage`.
 
 ## Input validation
 This document has no inputs of its own. It sets how all other inputs are validated: rules are defined once per input (ARC-9), checked on the server for every request, never trusted from the browser, and expected errors use the common error format (ARC-8).

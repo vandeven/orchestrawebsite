@@ -72,6 +72,27 @@ public class FirestoreRateLimiter implements RateLimiter {
                                 TRANSACTION));
     }
 
+    @Override
+    public Hit peek(String key) {
+        DocumentSnapshot document =
+                database.await(database.firestore().collection(COLLECTION).document(key).get());
+        Instant now = clock.instant();
+        if (!document.exists()) {
+            return Hit.NONE;
+        }
+        Timestamp expires = document.getTimestamp("expiresAt");
+        Long count = document.getLong("count");
+        if (expires == null || count == null || !now.isBefore(instant(expires))) {
+            return Hit.NONE;
+        }
+        return new Hit(Math.toIntExact(count), Duration.between(now, instant(expires)));
+    }
+
+    @Override
+    public void reset(String key) {
+        database.await(database.firestore().collection(COLLECTION).document(key).delete());
+    }
+
     private static Instant instant(Timestamp timestamp) {
         return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
     }

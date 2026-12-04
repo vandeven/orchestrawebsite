@@ -42,16 +42,22 @@ class RateLimitWebTest {
                 .post("/login");
     }
 
+    private static void wrongTimes(int times, String email, String address) {
+        for (int i = 0; i < times; i++) {
+            assertEquals(200, post(email, "wrong-password-xyz", address).statusCode());
+        }
+    }
+
     @Test
-    void aSecondAttemptDuringTheWaitGetsA429WithTheMessageAndTheWait() {
+    void anAttemptDuringTheWaitGetsA429WithTheMessageAndTheWait() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String address = TestAccounts.randomAddress();
 
-        assertEquals(200, post(user.email(), "wrong-password-xyz", address).statusCode());
+        wrongTimes(5, user.email(), address);
         Response refused = post(user.email(), TestAccounts.PASSWORD, address); // even the right one
 
         assertEquals(429, refused.statusCode());
-        assertEquals("1", refused.header("Retry-After"));
+        assertEquals("300", refused.header("Retry-After"));
         assertEquals("no-store", refused.header("Cache-Control"));
         assertFalse(
                 refused.headers().hasHeaderWithName("Set-Cookie"), "no session during the wait");
@@ -64,7 +70,7 @@ class RateLimitWebTest {
                 user.email(), page.selectFirst("input[name=email]").val(), "the address stays");
         assertEquals("", page.selectFirst("input[name=password]").val());
 
-        clock.advance(Duration.ofSeconds(2));
+        clock.advance(Duration.ofMinutes(5));
         assertEquals(303, post(user.email(), TestAccounts.PASSWORD, address).statusCode());
     }
 
@@ -72,10 +78,10 @@ class RateLimitWebTest {
     void theWaitIsTheSameForAnAddressThatHasNoAccount() {
         String address = TestAccounts.randomAddress();
         String unknown = "nobody-" + System.nanoTime() + "@example.test";
-        post(unknown, "wrong-password-xyz", address);
+        wrongTimes(5, unknown, address);
         Response refused = post(unknown, "wrong-password-xyz", address);
         assertEquals(429, refused.statusCode());
-        assertEquals("1", refused.header("Retry-After"));
+        assertEquals("300", refused.header("Retry-After"));
         assertTrue(refused.asString().contains("Too many attempts, try again in a moment"));
     }
 
@@ -85,8 +91,8 @@ class RateLimitWebTest {
         String unknown = "nobody-" + System.nanoTime() + "@example.test";
         String a = TestAccounts.randomAddress();
         String b = TestAccounts.randomAddress();
-        post(user.email(), "wrong-password-xyz", a);
-        post(unknown, "wrong-password-xyz", b);
+        wrongTimes(5, user.email(), a);
+        wrongTimes(5, unknown, b);
         String known =
                 post(user.email(), "wrong-password-xyz", a)
                         .asString()
@@ -100,7 +106,7 @@ class RateLimitWebTest {
     void anotherVisitorCanStillLogIn() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         post(user.email(), "wrong-password-xyz", TestAccounts.randomAddress());
-        post(user.email(), "wrong-password-xyz", "203.0.113.50");
+        wrongTimes(5, user.email(), "203.0.113.50");
         assertEquals(429, post(user.email(), TestAccounts.PASSWORD, "203.0.113.50").statusCode());
         assertEquals(
                 303,
@@ -113,7 +119,9 @@ class RateLimitWebTest {
         // The proxy adds the real address at the end; a visitor can only add entries in front of it
         UserSummary user = accounts.newUser(Role.MEMBER);
         String real = TestAccounts.randomAddress();
-        post(user.email(), "wrong-password-xyz", "198.51.100.1, " + real);
+        for (int i = 0; i < 5; i++) {
+            post(user.email(), "wrong-password-xyz", "198.51.100." + i + ", " + real);
+        }
         Response retry = post(user.email(), TestAccounts.PASSWORD, "203.0.113.77, " + real);
         assertEquals(
                 429,

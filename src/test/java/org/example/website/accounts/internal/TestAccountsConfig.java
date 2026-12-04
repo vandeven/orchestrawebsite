@@ -30,33 +30,28 @@ public final class TestAccountsConfig implements AccountsConfig {
     }
 
     @Override
-    public java.time.Duration firstDelay() {
-        return java.time.Duration.ofSeconds(1);
+    public int accountVisitorFailures() {
+        return 5;
     }
 
     @Override
-    public java.time.Duration maxDelay() {
+    public java.time.Duration accountVisitorPeriod() {
         return java.time.Duration.ofMinutes(5);
     }
 
     @Override
-    public java.time.Duration window() {
-        return java.time.Duration.ofHours(1);
+    public int visitorFailures() {
+        return 200;
     }
 
     @Override
-    public int accountFailuresPerWindow() {
+    public int accountAlertFailures() {
         return 100;
     }
 
     @Override
-    public java.time.Duration accountSlowdown() {
-        return java.time.Duration.ofSeconds(30);
-    }
-
-    @Override
-    public int visitorFailuresPerWindow() {
-        return 200;
+    public java.time.Duration failurePeriod() {
+        return java.time.Duration.ofHours(1);
     }
 
     @Override

@@ -2,19 +2,12 @@ package org.example.website.accounts.internal.store.memory;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
-import jakarta.inject.Inject;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.UnaryOperator;
-import org.example.website.accounts.internal.store.AttemptCounter;
-import org.example.website.accounts.internal.store.AttemptStore;
 import org.example.website.accounts.internal.store.RecoveryTokenRecord;
 import org.example.website.accounts.internal.store.RecoveryTokenRepository;
 import org.example.website.accounts.internal.store.SessionRecord;
@@ -30,24 +23,13 @@ import org.example.website.accounts.internal.store.UserRepository;
 @ApplicationScoped
 // Reached through AccountsStorage, which chooses between this and Firestore
 @Typed(InMemoryStorage.class)
-public class InMemoryStorage
-        implements UserRepository, SessionRepository, AttemptStore, RecoveryTokenRepository {
+public class InMemoryStorage implements UserRepository, SessionRepository, RecoveryTokenRepository {
 
     private final Map<UUID, UserRecord> users = new ConcurrentHashMap<>();
     private final Map<String, UUID> userIdByEmail = new ConcurrentHashMap<>();
     private final Map<String, SessionRecord> sessions = new ConcurrentHashMap<>();
 
-    private record Counter(AttemptCounter value, Instant expiresAt) {}
-
     private final Map<String, RecoveryTokenRecord> recoveryTokens = new ConcurrentHashMap<>();
-    private final Map<String, Counter> counters = new ConcurrentHashMap<>();
-
-    private final Clock clock;
-
-    @Inject
-    public InMemoryStorage(Clock clock) {
-        this.clock = clock;
-    }
 
     // Users
 
@@ -109,41 +91,6 @@ public class InMemoryStorage
     @Override
     public void deleteAllForUser(UUID userId) {
         sessions.values().removeIf(session -> session.userId().equals(userId));
-    }
-
-    // Login counters
-
-    @Override
-    public AttemptCounter get(String key) {
-        Counter counter = counters.get(key);
-        return counter == null || !counter.expiresAt().isAfter(clock.instant())
-                ? AttemptCounter.EMPTY
-                : counter.value();
-    }
-
-    @Override
-    public AttemptCounter update(String key, Duration ttl, UnaryOperator<AttemptCounter> change) {
-        Instant now = clock.instant();
-        return counters.compute(
-                        key,
-                        (k, old) -> {
-                            AttemptCounter base =
-                                    old == null || !old.expiresAt().isAfter(now)
-                                            ? AttemptCounter.EMPTY
-                                            : old.value();
-                            return new Counter(change.apply(base), now.plus(ttl));
-                        })
-                .value();
-    }
-
-    @Override
-    public void reset(String key) {
-        counters.remove(key);
-    }
-
-    /** For tests: the keys of all counters, to check that they hold no address. */
-    public java.util.Set<String> counterKeys() {
-        return java.util.Set.copyOf(counters.keySet());
     }
 
     // Recovery links

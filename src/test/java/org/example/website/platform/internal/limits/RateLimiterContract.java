@@ -75,4 +75,35 @@ public abstract class RateLimiterContract {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void peekShowsTheCountWithoutCounting() {
+        String key = key();
+        assertEquals(RateLimiter.Hit.NONE, limiter().peek(key), "nothing counted yet");
+        limiter().hit(key, Duration.ofHours(1));
+        limiter().hit(key, Duration.ofHours(1));
+        moveClock(Duration.ofMinutes(15));
+        assertEquals(new RateLimiter.Hit(2, Duration.ofMinutes(45)), limiter().peek(key));
+        assertEquals(2, limiter().peek(key).count(), "looking does not count");
+        assertEquals(3, limiter().hit(key, Duration.ofHours(1)).count());
+    }
+
+    @Test
+    void peekAtAnExpiredCounterShowsNothing() {
+        String key = key();
+        limiter().hit(key, Duration.ofMinutes(5));
+        moveClock(Duration.ofMinutes(5));
+        assertEquals(RateLimiter.Hit.NONE, limiter().peek(key));
+    }
+
+    @Test
+    void resetStartsANewPeriod() {
+        String key = key();
+        limiter().hit(key, Duration.ofHours(1));
+        limiter().hit(key, Duration.ofHours(1));
+        limiter().reset(key);
+        assertEquals(RateLimiter.Hit.NONE, limiter().peek(key));
+        assertEquals(1, limiter().hit(key, Duration.ofHours(1)).count());
+        limiter().reset(key());
+    }
 }

@@ -24,8 +24,7 @@ public class MasterAccountSetupTest {
     private static final String PEPPER = "FAKE-NOT-A-SECRET-pepper-0123456789abcdef-ABCDEF";
 
     private final TestAccountsConfig config = new TestAccountsConfig();
-    private final InMemoryStorage storage =
-            new InMemoryStorage(Clock.fixed(Instant.parse("2026-11-18T10:00:00Z"), ZoneOffset.UTC));
+    private final InMemoryStorage storage = new InMemoryStorage();
     private final Argon2PasswordHasher hasher = new Argon2PasswordHasher(PEPPER, 4, 3_000);
     private final MasterAccountSetup setup = new MasterAccountSetup();
     private final List<org.example.website.audit.api.AuditEntry> audited =

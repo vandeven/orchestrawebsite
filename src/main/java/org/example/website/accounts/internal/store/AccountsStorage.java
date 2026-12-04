@@ -3,7 +3,6 @@ package org.example.website.accounts.internal.store;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
-import org.example.website.accounts.internal.store.firestore.FirestoreAttempts;
 import org.example.website.accounts.internal.store.firestore.FirestoreRecoveryTokens;
 import org.example.website.accounts.internal.store.firestore.FirestoreSessions;
 import org.example.website.accounts.internal.store.firestore.FirestoreUsers;
@@ -24,7 +23,6 @@ public class AccountsStorage {
     @Inject FirestoreUsers firestoreUsers;
     @Inject FirestoreSessions firestoreSessions;
     @Inject FirestoreRecoveryTokens firestoreRecoveryTokens;
-    @Inject FirestoreAttempts firestoreAttempts;
 
     @Produces
     @ApplicationScoped
@@ -42,11 +40,5 @@ public class AccountsStorage {
     @ApplicationScoped
     RecoveryTokenRepository recoveryTokens() {
         return config.storage() == Storage.MEMORY ? memory : firestoreRecoveryTokens;
-    }
-
-    @Produces
-    @ApplicationScoped
-    AttemptStore attempts() {
-        return config.storage() == Storage.MEMORY ? memory : firestoreAttempts;
     }
 }
