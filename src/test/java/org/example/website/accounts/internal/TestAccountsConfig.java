@@ -31,11 +31,6 @@ public final class TestAccountsConfig implements AccountsConfig {
     }
 
     @Override
-    public boolean masterSetupOnStart() {
-        return true;
-    }
-
-    @Override
     public boolean allowInMemoryStorage() {
         return inMemory;
     }
