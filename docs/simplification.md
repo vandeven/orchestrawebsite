@@ -181,6 +181,11 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 
 **Done when** `Destructive`, `DestroysData` and `name="confirm"` appear nowhere and every destructive action still has its confirmation page and tests.
 
+**As built (2026-12-04).** As planned, with these details:
+- The rule is `getRequestsChangeNothing` in `ArchitectureTest`. A name counts as changing data when it is one of the words or starts with one followed by a capital (`deleteFile` yes, `address` no). It follows calls into methods of the same class, so a private helper cannot hide a change. A planted `GET` that deleted a song through a private helper made the rule fail; that check also showed that the first version missed api packages without a subpackage (`songs.api`), which is fixed.
+- The per-action tests: the `GET` (the confirmation page) changes nothing, and the same `POST` with the admin's cookie but another site's `Origin` is refused with 403. Clearing a text has no `GET` (its confirmation comes from saving an empty text), so that test checks that a `GET` is 405.
+- `DestructiveTest` and its probe resource are removed; what they checked (a `POST` from another site, no `GET`) is covered by the origin tests in `LoginSecurityTest` and the per-action tests.
+
 ## SIM-7: `accounts/internal` flat, ARC-18 dropped
 **Now.** `accounts/internal` is split into `config`, `passwords`, `security`, `store` (with `memory` and `firestore`), `login`, `recovery` and `users`, with architecture rules on which package may use which. Classes that another package uses must be `public`. The same kind of rules exist for the packages inside `platform`.
 
@@ -228,4 +233,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-5 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-6 to SIM-8 not started.
+Agreed 2026-12-03. SIM-1 to SIM-6 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-7 and SIM-8 not started.

@@ -24,9 +24,6 @@ import jakarta.ws.rs.PUT;
 import java.util.List;
 import java.util.Map;
 import org.example.website.platform.api.access.Access;
-import org.example.website.platform.api.access.DestroysData;
-import org.example.website.platform.api.access.Destructive;
-import org.jboss.resteasy.reactive.RestForm;
 
 /** Architecture rules from docs/architecture.md. More rules are added with each component. */
 @AnalyzeClasses(
@@ -388,74 +385,82 @@ class ArchitectureTest {
                                 }
                             });
 
-    /** ARC-17: a destructive endpoint is a POST and has the confirm form field. */
-    @ArchTest
-    static final ArchRule destructiveEndpointsArePostWithAConfirmField =
-            methods()
-                    .that()
-                    .areAnnotatedWith(Destructive.class)
-                    .should(
-                            new ArchCondition<JavaMethod>(
-                                    "be a POST with a confirm form parameter") {
-                                @Override
-                                public void check(JavaMethod method, ConditionEvents events) {
-                                    boolean post = method.isAnnotatedWith(POST.class);
-                                    boolean hasConfirm =
-                                            method.reflect().getParameters().length > 0
-                                                    && java.util.Arrays.stream(
-                                                                    method.reflect()
-                                                                            .getParameters())
-                                                            .anyMatch(p ->
-                                                                    p.isAnnotationPresent(
-                                                                                    RestForm.class)
-                                                                            && "confirm"
-                                                                                    .equals(
-                                                                                            p
-                                                                                                    .getName()));
-                                    if (!post || !hasConfirm) {
-                                        events.add(
-                                                SimpleConditionEvent.violated(
-                                                        method,
-                                                        method.getFullName()
-                                                                + " must be a @POST with a"
-                                                                + " @RestForm confirm parameter"));
-                                    }
-                                }
-                            })
-                    .allowEmptyShould(true); // there are no destructive endpoints yet
+    /** The api operations that change data: their names start with one of these words. */
+    private static final List<String> CHANGING_OPERATIONS =
+            List.of(
+                    "delete",
+                    "remove",
+                    "clear",
+                    "make",
+                    "add",
+                    "edit",
+                    "save",
+                    "archive",
+                    "unarchive");
 
     /**
-     * ARC-17: a web method that calls an operation that destroys data or changes rights must be
-     * annotated with {@code @Destructive}, so the server refuses it without a confirmation.
+     * ARC-17: a web method that answers a {@code GET} or {@code HEAD} never changes data, so a
+     * destructive action can never come from a link. It does not call an api operation that changes
+     * data, directly or through a method of its own class. Together with the check on cross-site
+     * requests this protects every destructive action; the confirmation is the page or the dialog
+     * before the {@code POST}.
      */
     @ArchTest
-    static final ArchRule webMethodsThatDestroyDataAreDestructive =
+    static final ArchRule getRequestsChangeNothing =
             methods()
                     .that()
                     .areDeclaredInClassesThat()
                     .resideInAPackage("..web..")
+                    .and(
+                            DescribedPredicate.describe(
+                                    "answer a GET or HEAD",
+                                    (JavaMethod m) ->
+                                            m.isAnnotatedWith(GET.class)
+                                                    || m.isAnnotatedWith(HEAD.class)))
                     .should(
                             new ArchCondition<JavaMethod>(
-                                    "be @Destructive when they call an operation marked @DestroysData") {
+                                    "not call an api operation that changes data") {
                                 @Override
                                 public void check(JavaMethod method, ConditionEvents events) {
-                                    boolean destroys =
-                                            method.getMethodCallsFromSelf().stream()
-                                                    .anyMatch(call ->
-                                                            call.getTarget()
-                                                                    .resolveMember()
-                                                                    .map(target ->
-                                                                            target.isAnnotatedWith(
-                                                                                    DestroysData
-                                                                                            .class))
-                                                                    .orElse(false));
-                                    if (destroys && !method.isAnnotatedWith(Destructive.class)) {
-                                        events.add(
-                                                SimpleConditionEvent.violated(
-                                                        method,
-                                                        method.getFullName()
-                                                                + " destroys data but is not @Destructive"));
-                                    }
+                                    changingCalls(method, new java.util.HashSet<>())
+                                            .forEach(target ->
+                                                    events.add(
+                                                            SimpleConditionEvent.violated(
+                                                                    method,
+                                                                    method.getFullName()
+                                                                            + " answers a GET but calls "
+                                                                            + target)));
                                 }
                             });
+
+    /** The api operations that change data and that a method calls, also through its own class. */
+    private static List<String> changingCalls(JavaMethod method, java.util.Set<JavaMethod> seen) {
+        if (!seen.add(method)) {
+            return List.of();
+        }
+        List<String> found = new java.util.ArrayList<>();
+        for (var call : method.getMethodCallsFromSelf()) {
+            var owner = call.getTargetOwner();
+            // A record's accessor (such as Actions.remove(), "may remove") reads, never changes
+            if ((owner.getPackageName() + ".").contains(".api.")
+                    && !owner.reflect().isRecord()
+                    && changesData(call.getName())) {
+                found.add(owner.getSimpleName() + "." + call.getName());
+            } else if (owner.equals(method.getOwner())) {
+                call.getTarget()
+                        .resolveMember()
+                        .ifPresent(own -> found.addAll(changingCalls(own, seen)));
+            }
+        }
+        return found;
+    }
+
+    /** {@code delete} and {@code deleteFile} change data; {@code address} does not. */
+    private static boolean changesData(String name) {
+        return CHANGING_OPERATIONS.stream()
+                .anyMatch(word ->
+                        name.equals(word)
+                                || (name.startsWith(word)
+                                        && Character.isUpperCase(name.charAt(word.length()))));
+    }
 }

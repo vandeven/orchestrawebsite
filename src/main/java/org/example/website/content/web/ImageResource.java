@@ -24,12 +24,10 @@ import org.example.website.content.api.images.UploadTicket;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.access.Destructive;
 import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.support.AmsterdamTime;
-import org.jboss.resteasy.reactive.RestForm;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
 
@@ -161,8 +159,7 @@ public class ImageResource {
 
     @POST
     @Path("{id}/delete")
-    @Destructive
-    public Response delete(@RestPath String id, @RestForm String confirm) {
+    public Response delete(@RestPath String id) {
         library.delete(uuid(id), actor());
         return noStore(
                         Response.status(Response.Status.SEE_OTHER)
