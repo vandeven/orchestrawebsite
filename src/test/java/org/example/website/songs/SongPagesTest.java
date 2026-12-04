@@ -15,12 +15,12 @@ import org.example.website.TestAccounts;
 import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.Song;
 import org.example.website.songs.api.SongFile;
 import org.example.website.songs.api.SongManagement;
 import org.example.website.songs.api.UploadTicket;
-import org.example.website.songs.internal.files.InMemoryFileStorage;
 import org.example.website.songs.internal.files.SongFiles;
 import org.example.website.songs.internal.store.memory.InMemorySongs;
 import org.jsoup.Jsoup;
@@ -37,7 +37,8 @@ class SongPagesTest {
 
     @Inject SongManagement management;
     @Inject InMemorySongs songs;
-    @Inject InMemoryFileStorage storage;
+    @Inject InMemoryObjectStorages storages;
+    InMemoryObjectStorages.Bucket storage;
     @Inject InMemoryRateLimiter limits;
     @Inject TestAccounts accounts;
 
@@ -46,6 +47,7 @@ class SongPagesTest {
     @BeforeEach
     @AfterEach
     void clean() {
+        storage = storages.forBucket("files");
         songs.clear();
         storage.clear();
         limits.clear();

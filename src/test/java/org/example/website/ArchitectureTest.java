@@ -229,7 +229,7 @@ class ArchitectureTest {
 
     private static final String PLATFORM = ROOT + "platform.";
     private static final List<String> PLATFORM_INTERNAL =
-            List.of("access", "http", "mail", "database", "startup");
+            List.of("access", "http", "mail", "database", "startup", "storage");
 
     /** Each implementation package of platform stands on its own: it only uses the api. */
     @ArchTest
@@ -260,6 +260,20 @@ class ArchitectureTest {
         return rule;
     }
 
+    /**
+     * ARC-6, SIM-4: one class talks to Cloud Storage for every bucket. The components only know
+     * {@code ObjectStorage} in the platform api.
+     */
+    @ArchTest
+    static final ArchRule onlyThePlatformStorageUsesCloudStorage =
+            noClasses()
+                    .that()
+                    .resideOutsideOfPackage(PLATFORM + "internal.storage..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("com.google.cloud.storage..")
+                    .as("only platform internal storage uses the Cloud Storage library");
+
     /** Errors are the bottom of the platform api: they know none of the other api packages. */
     @ArchTest
     static final ArchRule platformErrorsKnowNoOtherApiPackage =
@@ -273,7 +287,8 @@ class ArchitectureTest {
                             PLATFORM + "api.mail..",
                             PLATFORM + "api.request..",
                             PLATFORM + "api.support..",
-                            PLATFORM + "api.database..");
+                            PLATFORM + "api.database..",
+                            PLATFORM + "api.storage..");
 
     /** The other api packages do not know each other, except that they may report errors. */
     @ArchTest
@@ -281,7 +296,8 @@ class ArchitectureTest {
             platformApiPackagesDoNotUseEachOther();
 
     private static ArchRule platformApiPackagesDoNotUseEachOther() {
-        List<String> packages = List.of("access", "mail", "request", "support", "database");
+        List<String> packages =
+                List.of("access", "mail", "request", "support", "database", "storage");
         CompositeArchRule rule = null;
         for (String from : packages) {
             String[] others =

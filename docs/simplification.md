@@ -121,6 +121,14 @@ Runtime choice stays (not a build profile), because the container smoke test run
 
 **Done when** only one class uses `com.google.cloud.storage`, and uploading, downloading and deleting a song file and an image work against the real buckets (check by hand after the deployment, as in manual A6).
 
+**As built (2026-12-04).** As planned, with these details:
+- The choice between Cloud Storage and memory is `ObjectStoragesChoice` in `platform/internal/storage`, following `STORAGE` (SIM-3).
+- The services do not keep an `ObjectStorage` field: they keep `ObjectStorages` and ask `storages.forBucket(config.filesBucket())` (or `imagesBucket()`) in one small `storage()` method, so the tests can set the field as before without a start-up step. Asking is cheap: Cloud Storage makes a small object around the one shared client, memory returns the same bucket every time.
+- The in-memory bucket gives addresses under `https://<bucket>.example.test/`, and has `put`, `exists`, `count`, `clear` and `cacheControl` for tests. `cacheControl` replaces `isCacheable`, so the image test now checks the exact header value.
+- A failure of the storage is now always reported as "The file storage is not available" (it was "image storage" for images); the visitor sees the same 503 page as before, and the log line still names what failed.
+- The optional helper for "read the upload back and delete it when it is too big" was not added: the two places differ in how they refuse (the image check also compares the type) and a helper would save only a few lines.
+- `ArchitectureTest` has the new rule (only `platform/internal/storage` uses `com.google.cloud.storage`), and `storage` is added to the independent platform packages.
+
 ## SIM-5: One rate limiter
 **Now.** Three counter systems exist: `platform`'s `RateLimiter` (contact form, uploads), the accounts `AttemptStore` with `AttemptCounter` and `FirestoreAttempts` (login), and `RequestCounter`, which rebuilds the platform's counter on top of `AttemptStore` (recovery). `LoginThrottle` keeps three counters per attempt with doubling waits and a "blocked until" moment.
 
@@ -212,4 +220,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1, SIM-2 and SIM-3 done (2026-12-04); SIM-4 to SIM-8 not started.
+Agreed 2026-12-03. SIM-1 to SIM-4 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-5 to SIM-8 not started.

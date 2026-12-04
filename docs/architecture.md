@@ -57,7 +57,7 @@ Keep the code easy to understand, change and test by building the website as a *
     ```
 5. ARC-5: **Data ownership.** Each component owns its Firestore collections and Cloud Storage buckets (users, sessions and recovery tokens belong to `accounts`; texts and images to `content`; songs and files to `songs`). Other components never read or write them directly; they ask through the `api`. Every stored document has a `schemaVersion` (see [hosting](hosting.md), HOS-3).
 6. ARC-6: **Interfaces to the outside world.** Everything outside the application is behind an interface, with a real implementation (adapter) and a fast in-memory fake for tests:
-    - object storage (`ObjectStorage`: signed URLs, object info and deletion) and email (`Mailer`) in `platform`
+    - object storage (`ObjectStorage`: signed addresses, reading an upload back, the cache header and deletion; `ObjectStorages.forBucket` gives the bucket of one component) and email (`Mailer`) in `platform`. Only `platform/internal/storage` uses the Cloud Storage library
     - the clock (`Clock`), so tests can set the time (including the change between summer and winter time)
     - the repositories of each component (for example `UserRepository`, `SongRepository`), with a Firestore implementation inside `internal`
     - the password hasher (`PasswordHasher`) in `accounts`, so tests can use a fast one
