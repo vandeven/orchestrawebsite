@@ -1,5 +1,6 @@
 package org.example.website.content.api.texts;
 
+import java.util.Map;
 import org.example.website.accounts.api.users.UserSummary;
 
 /** The editable texts of the public pages (EDT). */
@@ -10,6 +11,9 @@ public interface EditableTexts {
      * placeholder (ABO-4).
      */
     EditableText get(TextKey key);
+
+    /** Several texts, read in one request; each as {@link #get} gives it. Every key is present. */
+    Map<TextKey, EditableText> getAll(TextKey... keys);
 
     /**
      * The HTML as it would be stored: cleaned with the allowlist. Used for the preview, and to see

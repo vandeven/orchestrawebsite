@@ -58,9 +58,12 @@ public class SongManagementImpl implements SongManagement {
                 Comparator.comparing(Song::archived)
                         .thenComparingInt(Song::displayOrder)
                         .thenComparing(Song::title, String.CASE_INSENSITIVE_ORDER));
+        // The files of all songs in one go, not one request per song
+        Map<UUID, List<SongFile>> bySong =
+                files.findBySongs(sorted.stream().map(Song::id).toList());
         List<SongWithFiles> result = new ArrayList<>();
         for (Song song : sorted) {
-            result.add(new SongWithFiles(song, files.findBySong(song.id())));
+            result.add(new SongWithFiles(song, bySong.getOrDefault(song.id(), List.of())));
         }
         return result;
     }
@@ -73,11 +76,17 @@ public class SongManagementImpl implements SongManagement {
     }
 
     @Override
+    public UUID songOf(UUID fileId, UserSummary actor) {
+        SongRules.requireAdmin(actor);
+        return file(fileId).songId();
+    }
+
+    @Override
     public Song add(String title, String notes, UserSummary actor) {
         SongRules.requireAdmin(actor);
         String cleanTitle = SongRules.title(title);
         String cleanNotes = SongRules.notes(notes);
-        int next = songs.findAll().stream().mapToInt(Song::displayOrder).max().orElse(-1) + 1;
+        int next = songs.highestDisplayOrder() + 1;
         var now = clock.instant();
         Song song = new Song(UUID.randomUUID(), cleanTitle, cleanNotes, false, now, now, next);
         songs.save(song);

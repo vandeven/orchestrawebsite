@@ -5,6 +5,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.audit.api.AuditAction;
@@ -45,12 +47,27 @@ public class EditableTextsImpl implements EditableTexts {
 
     @Override
     public EditableText get(TextKey key) {
-        return repository
-                .find(key)
-                // Cleaned again when shown: a text stored by an older, looser version of the
-                // allowlist can never reach a visitor as it was (HRD-5)
-                .map(text -> new EditableText(key, cleaner.clean(text.html()), text.changedAt()))
-                .orElse(new EditableText(key, "", null));
+        return shown(key, repository.find(key).orElse(null));
+    }
+
+    @Override
+    public Map<TextKey, EditableText> getAll(TextKey... keys) {
+        Map<TextKey, EditableText> stored = repository.findAll(List.of(keys));
+        Map<TextKey, EditableText> result = new EnumMap<>(TextKey.class);
+        for (TextKey key : keys) {
+            result.put(key, shown(key, stored.get(key)));
+        }
+        return result;
+    }
+
+    /**
+     * Cleaned again when shown: a text stored by an older, looser version of the allowlist can
+     * never reach a visitor as it was (HRD-5). A text never saved is empty.
+     */
+    private EditableText shown(TextKey key, EditableText stored) {
+        return stored == null
+                ? new EditableText(key, "", null)
+                : new EditableText(key, cleaner.clean(stored.html()), stored.changedAt());
     }
 
     @Override

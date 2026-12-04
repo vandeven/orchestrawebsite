@@ -243,13 +243,13 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 
 ## Later
 The smaller findings of the review are planned separately, after SIM-8:
-- `SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.
+- ~~`SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.~~ Done 2026-12-04 with the narrower database reads (`SongManagement.songOf`).
 - `ImageLibraryImpl` and `EditableTextsImpl` do not check the role in the service, although ARC-7 says the rules are enforced in the services as well.
 - `RecoveryServiceImpl.complete` ends the sessions twice.
 - Audit entries are built by hand in twelve places; a factory such as `AuditEntry.success(action, actor, details)` would replace that.
 - The SHA-256 and HMAC helpers (six places) and the Firestore `Timestamp` conversions (one per store) could each live in one place in `platform`.
 - `ErrorMapper` keeps its texts in a `Map<Integer, String[]>` and escapes JSON by hand.
-- `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
+- ~~`demo/` (a second user interface to keep in step)~~ (deleted 2026-12-04), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
 Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts, `songs` and `accounts` done, `content` and `site` to do.

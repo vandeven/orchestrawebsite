@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.internal.store.RecoveryTokenRecord;
 import org.example.website.accounts.internal.store.RecoveryTokenRepository;
 import org.example.website.accounts.internal.store.SessionRecord;
@@ -47,6 +49,11 @@ public class InMemoryStorage implements UserRepository, SessionRepository, Recov
     @Override
     public List<UserRecord> findAll() {
         return new ArrayList<>(users.values());
+    }
+
+    @Override
+    public List<UserRecord> findByRoles(Set<Role> roles) {
+        return users.values().stream().filter(user -> roles.contains(user.role())).toList();
     }
 
     @Override
