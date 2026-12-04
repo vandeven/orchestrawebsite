@@ -1,8 +1,7 @@
 package org.example.website.songs.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
-import io.vertx.core.json.JsonObject;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -17,12 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.example.website.accounts.api.login.CurrentUser;
-import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.support.AmsterdamTime;
 import org.example.website.songs.api.FileType;
 import org.example.website.songs.api.Song;
@@ -43,17 +41,7 @@ import org.jboss.resteasy.reactive.RestQuery;
 @Access(AccessLevel.ADMIN)
 public class SongManagementResource {
 
-    @Inject
-    @Location("songs/manage.html")
-    Template overviewPage;
-
-    @Inject
-    @Location("songs/song.html")
-    Template songPage;
-
-    @Inject
-    @Location("songs/confirm.html")
-    Template confirmPage;
+    private static final String HOME = "/songs/manage";
 
     @Inject SongManagement management;
     @Inject CurrentUser currentUser;
@@ -72,6 +60,48 @@ public class SongManagementResource {
                     Map.entry("file-added", "The file has been added."),
                     Map.entry("file-renamed", "The name has been changed."),
                     Map.entry("file-removed", "The file has been removed."));
+
+    // The pages (ARC-13): a misspelled or missing value is a build error
+
+    /** The overview with the form to add a song. */
+    @CheckedTemplate(basePath = "songs")
+    record manage(
+            String currentPath,
+            List<SongRow> active,
+            List<SongRow> archived,
+            String notice,
+            String error,
+            String title,
+            String notes,
+            int titleMax,
+            int notesMax)
+            implements TemplateInstance {}
+
+    /** One song with its files. */
+    @CheckedTemplate(basePath = "songs")
+    record song(
+            String currentPath,
+            SongRow song,
+            String notice,
+            String error,
+            String title,
+            String notes,
+            int titleMax,
+            int notesMax,
+            int nameMax,
+            List<TypeOption> types)
+            implements TemplateInstance {}
+
+    /** The confirmation page for deleting a song or removing a file. */
+    @CheckedTemplate(basePath = "songs")
+    record confirm(
+            String currentPath,
+            String heading,
+            String text,
+            String action,
+            String button,
+            String cancel)
+            implements TemplateInstance {}
 
     /** A file as the pages show it. */
     public record FileRow(
@@ -94,53 +124,45 @@ public class SongManagementResource {
         }
     }
 
+    // The JSON of the two upload requests (ARC-10), read by song-upload.js
+
+    /** Asking for an upload address. A missing size counts as no size. */
+    public record UploadRequest(String type, String originalName, Long size) {}
+
+    /** The upload address, the headers the browser must send with it and the new file's ID. */
+    public record UploadResponse(String fileId, String uploadUrl, Map<String, String> headers) {
+
+        public UploadResponse {
+            headers = Map.copyOf(headers);
+        }
+    }
+
+    /** Reporting a finished upload. */
+    public record CompleteRequest(String type, String originalName, String displayName) {}
+
+    /** The file that was added. */
+    public record CompleteResponse(String id) {}
+
     // The overview (MEM-11)
 
     @GET
     @Produces(MediaType.TEXT_HTML)
     public Response overview(@RestQuery String notice) {
-        List<SongRow> active = new ArrayList<>();
-        List<SongRow> archived = new ArrayList<>();
-        for (SongWithFiles item : management.all(actor())) {
-            (item.song().archived() ? archived : active).add(row(item));
-        }
-        return page(
-                overviewPage
-                        .data("currentPath", "/songs/manage")
-                        .data("active", active)
-                        .data("archived", archived)
-                        .data("notice", notice == null ? null : NOTICES.get(notice))
-                        .data("error", null)
-                        .data("title", "")
-                        .data("notes", "")
-                        .data("titleMax", SongManagement.TITLE_MAX)
-                        .data("notesMax", SongManagement.NOTES_MAX),
-                200);
+        return overview(notice(notice), null, "", "", 200);
     }
 
     @POST
     @Produces(MediaType.TEXT_HTML)
     public Response add(@RestForm String title, @RestForm String notes) {
         try {
-            Song song = management.add(title, notes, actor());
-            return redirect("/songs/manage/" + song.id(), "added");
+            Song song = management.add(title, notes, currentUser.require());
+            return Pages.seeOther(HOME + "/" + song.id(), "added");
         } catch (InvalidInput e) {
-            List<SongRow> active = new ArrayList<>();
-            List<SongRow> archived = new ArrayList<>();
-            for (SongWithFiles item : management.all(actor())) {
-                (item.song().archived() ? archived : active).add(row(item));
-            }
-            return page(
-                    overviewPage
-                            .data("currentPath", "/songs/manage")
-                            .data("active", active)
-                            .data("archived", archived)
-                            .data("notice", null)
-                            .data("error", e.getMessage())
-                            .data("title", title == null ? "" : title)
-                            .data("notes", notes == null ? "" : notes)
-                            .data("titleMax", SongManagement.TITLE_MAX)
-                            .data("notesMax", SongManagement.NOTES_MAX),
+            return overview(
+                    null,
+                    e.getMessage(),
+                    title == null ? "" : title,
+                    notes == null ? "" : notes,
                     400);
         }
     }
@@ -151,8 +173,7 @@ public class SongManagementResource {
     @Path("{id}")
     @Produces(MediaType.TEXT_HTML)
     public Response song(@PathParam("id") String id, @RestQuery String notice) {
-        return songPage(
-                uuid(id), notice == null ? null : NOTICES.get(notice), null, null, null, 200);
+        return songPage(Pages.uuidOrNotFound(id), notice(notice), null, null, null, 200);
     }
 
     @POST
@@ -160,10 +181,10 @@ public class SongManagementResource {
     @Produces(MediaType.TEXT_HTML)
     public Response edit(
             @PathParam("id") String id, @RestForm String title, @RestForm String notes) {
-        UUID songId = uuid(id);
+        UUID songId = Pages.uuidOrNotFound(id);
         try {
-            management.edit(songId, title, notes, actor());
-            return redirect("/songs/manage/" + songId, "saved");
+            management.edit(songId, title, notes, currentUser.require());
+            return Pages.seeOther(HOME + "/" + songId, "saved");
         } catch (InvalidInput e) {
             return songPage(songId, null, e.getMessage(), title, notes, 400);
         }
@@ -172,15 +193,15 @@ public class SongManagementResource {
     @POST
     @Path("{id}/archive")
     public Response archive(@PathParam("id") String id) {
-        management.archive(uuid(id), actor());
-        return redirect("/songs/manage", "archived");
+        management.archive(Pages.uuidOrNotFound(id), currentUser.require());
+        return Pages.seeOther(HOME, "archived");
     }
 
     @POST
     @Path("{id}/unarchive")
     public Response unarchive(@PathParam("id") String id) {
-        management.unarchive(uuid(id), actor());
-        return redirect("/songs/manage", "unarchived");
+        management.unarchive(Pages.uuidOrNotFound(id), currentUser.require());
+        return Pages.seeOther(HOME, "unarchived");
     }
 
     // Deleting a song (MEM-13)
@@ -189,29 +210,27 @@ public class SongManagementResource {
     @Path("{id}/delete")
     @Produces(MediaType.TEXT_HTML)
     public Response confirmDelete(@PathParam("id") String id) {
-        SongWithFiles item = management.find(uuid(id), actor());
-        return page(
-                confirmPage
-                        .data("currentPath", "/songs/manage")
-                        .data("heading", "Delete the song")
-                        .data(
-                                "text",
-                                "You are about to delete the song “"
-                                        + item.song().title()
-                                        + "” with its "
-                                        + item.files().size()
-                                        + " file(s). They are removed from the storage. This cannot be undone.")
-                        .data("action", "/songs/manage/" + item.song().id() + "/delete")
-                        .data("button", "Delete the song")
-                        .data("cancel", "/songs/manage/" + item.song().id()),
-                200);
+        SongWithFiles item = management.find(Pages.uuidOrNotFound(id), currentUser.require());
+        String songPath = HOME + "/" + item.song().id();
+        return Pages.html(
+                new confirm(
+                        HOME,
+                        "Delete the song",
+                        "You are about to delete the song “"
+                                + item.song().title()
+                                + "” with its "
+                                + item.files().size()
+                                + " file(s). They are removed from the storage. This cannot be undone.",
+                        songPath + "/delete",
+                        "Delete the song",
+                        songPath));
     }
 
     @POST
     @Path("{id}/delete")
     public Response delete(@PathParam("id") String id) {
-        management.delete(uuid(id), actor());
-        return redirect("/songs/manage", "deleted");
+        management.delete(Pages.uuidOrNotFound(id), currentUser.require());
+        return Pages.seeOther(HOME, "deleted");
     }
 
     // Uploading files (MEM-15, MEM-17, MEM-18): two requests from the browser
@@ -220,26 +239,22 @@ public class SongManagementResource {
     @Path("{id}/files/upload-url")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadUrl(@PathParam("id") String id, String body) {
+    public Response uploadUrl(@PathParam("id") String id, UploadRequest request) {
+        UploadRequest asked = request == null ? new UploadRequest(null, null, null) : request;
         try {
-            JsonObject request = json(body);
             UploadTicket ticket =
                     management.requestUpload(
-                            uuid(id),
-                            FileType.fromCode(request.getString("type")).orElse(null),
-                            request.getString("originalName"),
-                            request.getLong("size", -1L),
-                            actor());
-            JsonObject headers = new JsonObject();
-            ticket.headers().forEach(headers::put);
-            return json(
+                            Pages.uuidOrNotFound(id),
+                            FileType.fromCode(asked.type()).orElse(null),
+                            asked.originalName(),
+                            asked.size() == null ? -1L : asked.size(),
+                            currentUser.require());
+            return Pages.json(
                     200,
-                    new JsonObject()
-                            .put("fileId", ticket.fileId().toString())
-                            .put("uploadUrl", ticket.uploadUrl())
-                            .put("headers", headers));
+                    new UploadResponse(
+                            ticket.fileId().toString(), ticket.uploadUrl(), ticket.headers()));
         } catch (InvalidInput e) {
-            return json(400, new JsonObject().put("error", e.getMessage()));
+            return Pages.jsonError(e.getMessage());
         }
     }
 
@@ -248,20 +263,22 @@ public class SongManagementResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response complete(
-            @PathParam("id") String id, @PathParam("fileId") String fileId, String body) {
+            @PathParam("id") String id,
+            @PathParam("fileId") String fileId,
+            CompleteRequest request) {
+        CompleteRequest done = request == null ? new CompleteRequest(null, null, null) : request;
         try {
-            JsonObject request = json(body);
             SongFile file =
                     management.completeUpload(
-                            uuid(id),
-                            uuid(fileId),
-                            FileType.fromCode(request.getString("type")).orElse(null),
-                            request.getString("originalName"),
-                            request.getString("displayName"),
-                            actor());
-            return json(200, new JsonObject().put("id", file.id().toString()));
+                            Pages.uuidOrNotFound(id),
+                            Pages.uuidOrNotFound(fileId),
+                            FileType.fromCode(done.type()).orElse(null),
+                            done.originalName(),
+                            done.displayName(),
+                            currentUser.require());
+            return Pages.json(200, new CompleteResponse(file.id().toString()));
         } catch (InvalidInput e) {
-            return json(400, new JsonObject().put("error", e.getMessage()));
+            return Pages.jsonError(e.getMessage());
         }
     }
 
@@ -271,11 +288,11 @@ public class SongManagementResource {
     @Path("files/{fileId}/rename")
     @Produces(MediaType.TEXT_HTML)
     public Response rename(@PathParam("fileId") String fileId, @RestForm String displayName) {
-        UUID id = uuid(fileId);
+        UUID id = Pages.uuidOrNotFound(fileId);
         UUID songId = songOf(id);
         try {
-            management.renameFile(id, displayName, actor());
-            return redirect("/songs/manage/" + songId, "file-renamed");
+            management.renameFile(id, displayName, currentUser.require());
+            return Pages.seeOther(HOME + "/" + songId, "file-renamed");
         } catch (InvalidInput e) {
             return songPage(songId, null, e.getMessage(), null, null, 400);
         }
@@ -285,38 +302,60 @@ public class SongManagementResource {
     @Path("files/{fileId}/remove")
     @Produces(MediaType.TEXT_HTML)
     public Response confirmRemove(@PathParam("fileId") String fileId) {
-        UUID id = uuid(fileId);
+        UUID id = Pages.uuidOrNotFound(fileId);
         UUID songId = songOf(id);
-        SongWithFiles item = management.find(songId, actor());
+        SongWithFiles item = management.find(songId, currentUser.require());
         SongFile file =
                 item.files().stream().filter(f -> f.id().equals(id)).findFirst().orElseThrow();
-        return page(
-                confirmPage
-                        .data("currentPath", "/songs/manage")
-                        .data("heading", "Remove the file")
-                        .data(
-                                "text",
-                                "You are about to remove the file “"
-                                        + file.displayName()
-                                        + "” from the song “"
-                                        + item.song().title()
-                                        + "”. It is removed from the storage. This cannot be undone.")
-                        .data("action", "/songs/manage/files/" + file.id() + "/remove")
-                        .data("button", "Remove the file")
-                        .data("cancel", "/songs/manage/" + songId),
-                200);
+        return Pages.html(
+                new confirm(
+                        HOME,
+                        "Remove the file",
+                        "You are about to remove the file “"
+                                + file.displayName()
+                                + "” from the song “"
+                                + item.song().title()
+                                + "”. It is removed from the storage. This cannot be undone.",
+                        HOME + "/files/" + file.id() + "/remove",
+                        "Remove the file",
+                        HOME + "/" + songId));
     }
 
     @POST
     @Path("files/{fileId}/remove")
     public Response remove(@PathParam("fileId") String fileId) {
-        UUID id = uuid(fileId);
+        UUID id = Pages.uuidOrNotFound(fileId);
         UUID songId = songOf(id);
-        management.removeFile(id, actor());
-        return redirect("/songs/manage/" + songId, "file-removed");
+        management.removeFile(id, currentUser.require());
+        return Pages.seeOther(HOME + "/" + songId, "file-removed");
     }
 
     // Helpers
+
+    private static String notice(String key) {
+        return key == null ? null : NOTICES.get(key);
+    }
+
+    /** The overview, also after a form with an error (then the typed values are kept). */
+    private Response overview(String notice, String error, String title, String notes, int status) {
+        List<SongRow> active = new ArrayList<>();
+        List<SongRow> archived = new ArrayList<>();
+        for (SongWithFiles item : management.all(currentUser.require())) {
+            (item.song().archived() ? archived : active).add(row(item));
+        }
+        return Pages.html(
+                new manage(
+                        HOME,
+                        active,
+                        archived,
+                        notice,
+                        error,
+                        title,
+                        notes,
+                        SongManagement.TITLE_MAX,
+                        SongManagement.NOTES_MAX),
+                status);
+    }
 
     private Response songPage(
             UUID songId,
@@ -325,29 +364,26 @@ public class SongManagementResource {
             String typedTitle,
             String typedNotes,
             int status) {
-        SongWithFiles item = management.find(songId, actor());
-        SongRow row = row(item);
-        return page(
-                songPage.data("currentPath", "/songs/manage")
-                        .data("song", row)
-                        .data("notice", notice)
-                        .data("error", error)
-                        .data("title", typedTitle == null ? row.title() : typedTitle)
-                        .data("notes", typedNotes == null ? row.notes() : typedNotes)
-                        .data("titleMax", SongManagement.TITLE_MAX)
-                        .data("notesMax", SongManagement.NOTES_MAX)
-                        .data("nameMax", SongManagement.FILE_NAME_MAX)
-                        .data(
-                                "types",
-                                List.of(FileType.values()).stream()
-                                        .map(t ->
-                                                new TypeOption(t.code(), t.title(), t.extension()))
-                                        .toList()),
+        SongRow row = row(management.find(songId, currentUser.require()));
+        return Pages.html(
+                new song(
+                        HOME,
+                        row,
+                        notice,
+                        error,
+                        typedTitle == null ? row.title() : typedTitle,
+                        typedNotes == null ? row.notes() : typedNotes,
+                        SongManagement.TITLE_MAX,
+                        SongManagement.NOTES_MAX,
+                        SongManagement.FILE_NAME_MAX,
+                        List.of(FileType.values()).stream()
+                                .map(t -> new TypeOption(t.code(), t.title(), t.extension()))
+                                .toList()),
                 status);
     }
 
     private UUID songOf(UUID fileId) {
-        for (SongWithFiles item : management.all(actor())) {
+        for (SongWithFiles item : management.all(currentUser.require())) {
             for (SongFile file : item.files()) {
                 if (file.id().equals(fileId)) {
                     return item.song().id();
@@ -377,45 +413,5 @@ public class SongManagementResource {
                 song.archived(),
                 AmsterdamTime.date(song.statusChangedAt()),
                 files);
-    }
-
-    private static JsonObject json(String body) {
-        try {
-            return new JsonObject(body == null ? "{}" : body);
-        } catch (RuntimeException e) {
-            throw new InvalidInput("The request is not valid");
-        }
-    }
-
-    private static UUID uuid(String id) {
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new ResourceNotFound("No such song or file");
-        }
-    }
-
-    private static Response json(int status, JsonObject body) {
-        return page(Response.status(status).entity(body.encode()).type(MediaType.APPLICATION_JSON));
-    }
-
-    private static Response page(io.quarkus.qute.TemplateInstance template, int status) {
-        return page(
-                Response.status(status).entity(template.render()).type(MediaType.TEXT_HTML_TYPE));
-    }
-
-    private static Response page(Response.ResponseBuilder builder) {
-        return builder.header("Cache-Control", "no-store").build();
-    }
-
-    private Response redirect(String path, String notice) {
-        return Response.status(Response.Status.SEE_OTHER)
-                .header("Location", path + "?notice=" + notice)
-                .header("Cache-Control", "no-store")
-                .build();
-    }
-
-    private UserSummary actor() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in"));
     }
 }
