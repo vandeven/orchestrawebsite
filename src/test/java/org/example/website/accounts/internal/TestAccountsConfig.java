@@ -8,7 +8,6 @@ public final class TestAccountsConfig implements AccountsConfig {
 
     public String masterEmail = "master@example.test";
     public String masterPassword = "FAKE-NOT-A-SECRET-master-one";
-    public boolean inMemory = true;
 
     @Override
     public String passwordPepper() {
@@ -28,11 +27,6 @@ public final class TestAccountsConfig implements AccountsConfig {
     @Override
     public int maxConcurrentHashes() {
         return 4;
-    }
-
-    @Override
-    public boolean allowInMemoryStorage() {
-        return inMemory;
     }
 
     @Override

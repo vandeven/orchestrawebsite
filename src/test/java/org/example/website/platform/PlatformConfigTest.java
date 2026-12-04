@@ -4,10 +4,14 @@ import static org.example.website.ConfigCheck.problems;
 import static org.example.website.ConfigCheck.with;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.smallrye.config.PropertiesConfigSource;
+import io.smallrye.config.SmallRyeConfigBuilder;
 import java.util.List;
 import java.util.Map;
 import org.example.website.platform.api.PlatformConfig;
+import org.example.website.platform.api.PlatformConfig.Storage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -114,5 +118,26 @@ class PlatformConfigTest {
             assertFalse(p.contains("secret-host"));
             assertFalse(p.contains("LOUD"));
         });
+    }
+
+    private static PlatformConfig read(Map<String, String> settings) {
+        return new SmallRyeConfigBuilder()
+                .withMapping(PlatformConfig.class)
+                .withSources(new PropertiesConfigSource(settings, "test", 500))
+                .build()
+                .getConfigMapping(PlatformConfig.class);
+    }
+
+    @Test
+    void theStorageIsTheCloudUnlessMemoryIsAskedFor() {
+        // ARC-6: a real deployment never keeps its data in memory by accident
+        assertEquals(Storage.CLOUD, read(VALID).storage());
+        assertEquals(Storage.CLOUD, read(with(VALID, "website.storage", "cloud")).storage());
+        assertEquals(Storage.MEMORY, read(with(VALID, "website.storage", "memory")).storage());
+    }
+
+    @Test
+    void anUnknownStorageStopsTheApplication() {
+        assertThrows(RuntimeException.class, () -> read(with(VALID, "website.storage", "disk")));
     }
 }

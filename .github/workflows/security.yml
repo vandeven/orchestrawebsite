@@ -47,11 +47,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # OSV-Scanner reads the dependency list that Maven resolved (the CycloneDX SBOM, SEC-11)
+      # instead of resolving pom.xml itself. Its own resolver asks Maven Central for every parent
+      # and BOM on each run, without a cache, and Maven Central answers bursts of those with 429.
+      # Maven uses the cached local repository, so the scan only needs osv.dev. The file name
+      # *.cdx.json is how OSV-Scanner recognises a CycloneDX SBOM.
+      - name: List the Maven dependencies (SBOM)
+        run: |
+          ./mvnw -B -ntp -q cyclonedx:makeAggregateBom
+          cp target/sbom.json target/dependencies.cdx.json
       - name: OSV-Scanner on the Maven dependencies
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
-            --lockfile=pom.xml
+            --lockfile=target/dependencies.cdx.json
       - name: Trivy on the dependencies
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

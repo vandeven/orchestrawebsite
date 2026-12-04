@@ -3,7 +3,6 @@ package org.example.website.accounts.internal.users;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Clock;
@@ -17,7 +16,6 @@ import org.example.website.accounts.internal.passwords.Argon2PasswordHasher;
 import org.example.website.accounts.internal.store.SessionRecord;
 import org.example.website.accounts.internal.store.UserRecord;
 import org.example.website.accounts.internal.store.memory.InMemoryStorage;
-import org.example.website.platform.api.errors.ServiceUnavailable;
 import org.junit.jupiter.api.Test;
 
 /** USR-14, USR-15: the master account follows MASTER_EMAIL and MASTER_PASSWORD. */
@@ -27,8 +25,7 @@ public class MasterAccountSetupTest {
 
     private final TestAccountsConfig config = new TestAccountsConfig();
     private final InMemoryStorage storage =
-            new InMemoryStorage(
-                    config, Clock.fixed(Instant.parse("2026-11-18T10:00:00Z"), ZoneOffset.UTC));
+            new InMemoryStorage(Clock.fixed(Instant.parse("2026-11-18T10:00:00Z"), ZoneOffset.UTC));
     private final Argon2PasswordHasher hasher = new Argon2PasswordHasher(PEPPER, 4, 3_000);
     private final MasterAccountSetup setup = new MasterAccountSetup();
     private final List<org.example.website.audit.api.AuditEntry> audited =
@@ -154,16 +151,6 @@ public class MasterAccountSetupTest {
         assertEquals(Role.MASTER, storage.findByEmail("master@example.test").orElseThrow().role());
         assertEquals(
                 List.of(Role.MASTER), storage.findAll().stream().map(UserRecord::role).toList());
-    }
-
-    @Test
-    void inMemoryStorageIsRefusedUnlessItIsSwitchedOn() {
-        // A real deployment never uses it: data would be lost and every instance would differ
-        config.inMemory = false;
-        assertThrows(ServiceUnavailable.class, () -> storage.findByEmail("a@example.test"));
-        assertThrows(ServiceUnavailable.class, () -> setup.ensureMasterAccount());
-        config.inMemory = true;
-        assertTrue(storage.findByEmail("a@example.test").isEmpty());
     }
 
     @Test

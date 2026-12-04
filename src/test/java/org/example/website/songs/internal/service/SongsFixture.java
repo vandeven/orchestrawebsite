@@ -31,11 +31,6 @@ final class SongsFixture {
                 public int uploadsPerHour() {
                     return 200;
                 }
-
-                @Override
-                public boolean allowInMemoryStorage() {
-                    return true;
-                }
             };
     Instant now = START;
     final Clock clock =
@@ -55,7 +50,7 @@ final class SongsFixture {
                     return now;
                 }
             };
-    final InMemorySongs store = new InMemorySongs(config);
+    final InMemorySongs store = new InMemorySongs();
     final InMemoryFileStorage storage = new InMemoryFileStorage();
     final InMemoryRateLimiter limiter = new InMemoryRateLimiter(clock);
     final List<AuditEntry> audited = new ArrayList<>();

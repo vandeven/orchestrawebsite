@@ -89,6 +89,13 @@ Runtime choice stays (not a build profile), because the container smoke test run
 
 **Done when** `ACCOUNTS_ALLOW_IN_MEMORY_STORAGE` and `allow-in-memory-storage` appear nowhere.
 
+**As built (2026-12-04).** As planned, with these details:
+- The setting is an enum, `PlatformConfig.Storage` (`CLOUD`, `MEMORY`); `STORAGE=cloud` or `memory`, in small or capital letters. Any other value stops the application.
+- There were six choice classes, not five (`AccountsStorage`, `ContentStorage`, `SongStorage`, `RateLimiterChoice`, `FileStorageChoice`, `ImageStorageChoice`); all read `PlatformConfig.storage()`. `LimitsConfig` had nothing left and is removed.
+- The check in every method was in four classes (`InMemoryStorage`, `InMemorySongs`, `InMemoryTexts`, `InMemoryImages`); all are removed, with the test that the in-memory store refused to work when it was not switched on.
+- `firestore.readiness-check` (`FIRESTORE_READINESS_CHECK`) is removed: nothing else used it. The readiness check now skips the database only with `STORAGE=memory`.
+- The startup line reads `Configuration check passed (version …, storage cloud)`; with memory in production a warning comes first.
+
 ## SIM-4: One object storage in `platform`
 **Now.** `songs` has `FileStorage`, `GcsFileStorage`, `InMemoryFileStorage` and `FileStorageChoice`; `content` has `ImageStorage`, `GcsImageStorage`, `InMemoryImageStorage` and `ImageStorageChoice`. They are nearly the same code. `architecture.md` (ARC-6) already describes one `ObjectStorage` in `platform`.
 
@@ -205,4 +212,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 and SIM-2 done (2026-12-04); SIM-3 to SIM-8 not started.
+Agreed 2026-12-03. SIM-1, SIM-2 and SIM-3 done (2026-12-04); SIM-4 to SIM-8 not started.
