@@ -49,14 +49,13 @@ public class AccessFilter {
             throw new WebApplicationException(
                     Response.status(Response.Status.SEE_OTHER)
                             .header("Location", loginAddress(request))
-                            .header("Cache-Control", "no-store")
                             .build());
         }
         throw new AccessDenied("Level " + actual + " is below " + required);
     }
 
     /** The method's own annotation wins over the class annotation. */
-    static AccessLevel declaredLevel(ResourceInfo resource) {
+    public static AccessLevel declaredLevel(ResourceInfo resource) {
         Method method = resource.getResourceMethod();
         Access onMethod = method.getAnnotation(Access.class);
         if (onMethod != null) {

@@ -227,6 +227,13 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 
 **Done when** no resource sets `Cache-Control` or builds a redirect or JSON by hand, and every template is rendered through a record.
 
+**As built, part 1: the shared parts and `songs` (2026-12-04).**
+- The check came out right: `@CheckedTemplate(basePath = "songs")` works on template records with Quarkus 4.0.1, and the templates are type-checked at build time.
+- `Pages` is in `platform.api.pages`, not `platform.api.web`: a package named `web` inside `api` breaks the rule that the api never depends on web code. Besides the three planned methods it has `html(page)` (status 200), `seeOther(location)` without a notice (the signed file addresses), `json(status, record)` and `jsonError(message)`. `uuidOrNotFound` refuses anything that is not 36 characters, as the user pages already did.
+- `PrivateCacheFilter` reads the endpoint's `@Access`; the access filter's redirect to the login page no longer sets the header itself and now says `private, no-store` instead of `no-store`. The login and recovery pages follow in the `accounts` part.
+- Quarkus 4 ships Jackson 3. The JSON reader wraps a broken document in a `400` and passes a value of the wrong kind on as it is; `ErrorMapper` turns both into `{"error": "The request is not valid"}` for every JSON endpoint, so the upload scripts keep showing a message. `SongPagesTest` got one case for a value of the wrong kind.
+- `UploadResponse` copies its header map (SpotBugs).
+
 ## Later
 The smaller findings of the review are planned separately, after SIM-8:
 - `SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.
@@ -238,4 +245,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 not started.
+Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts and `songs` done, `accounts`, `content` and `site` to do.

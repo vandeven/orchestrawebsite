@@ -386,6 +386,7 @@ class SongPagesTest {
                     "{\"type\":\"audio\",\"originalName\":\"a.wav\",\"size\":10}",
                     "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":15728641}",
                     "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":0}",
+                    "{\"type\":\"audio\",\"originalName\":\"a.mp3\",\"size\":\"big\"}",
                     "{}",
                     "not json"
                 }) {

@@ -69,7 +69,7 @@ class AccessTest {
                 .header(
                         "Location",
                         "/login?return=%2Ftest-only%2Faccess%2Fmember%3Fx%3D1%26y%3Da%2520b")
-                .header("Cache-Control", "no-store");
+                .header("Cache-Control", "private, no-store");
     }
 
     @Test

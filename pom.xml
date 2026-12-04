@@ -88,6 +88,11 @@
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-rest-qute</artifactId>
     </dependency>
+    <!-- JSON as records (ARC-10, SIM-8): the upload endpoints take and return records -->
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
     <!-- Bean Validation (ARC-9, ARC-11): the rules of the settings are annotations on the config
          mappings, checked by Quarkus when the application starts -->
     <dependency>
