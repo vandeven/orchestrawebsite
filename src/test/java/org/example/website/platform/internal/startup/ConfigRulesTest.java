@@ -68,29 +68,6 @@ class ConfigRulesTest {
     }
 
     @Test
-    void nameLengthBoundary() {
-        assertTrue(ConfigRules.problems("a", GOOD_URL, "INFO", false, 0).isEmpty());
-        assertTrue(ConfigRules.problems("a".repeat(100), GOOD_URL, "INFO", false, 0).isEmpty());
-        assertEquals(1, ConfigRules.problems("a".repeat(101), GOOD_URL, "INFO", false, 0).size());
-        assertEquals(1, ConfigRules.problems("", GOOD_URL, "INFO", false, 0).size());
-        assertEquals(1, ConfigRules.problems("   ", GOOD_URL, "INFO", false, 0).size());
-        assertEquals(1, ConfigRules.problems(null, GOOD_URL, "INFO", false, 0).size());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"DEBUG", "INFO", "WARNING", "ERROR", "debug", "Info", " warning "})
-    void acceptsTheFourLogLevelsInAnyCase(String level) {
-        assertTrue(ConfigRules.problems("Name", GOOD_URL, level, false, 0).isEmpty());
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"TRACE", "WARN", "FATAL", "OFF", "ALL", "verbose", "INFO;rm"})
-    void refusesOtherLogLevels(String level) {
-        assertEquals(1, ConfigRules.problems("Name", GOOD_URL, level, false, 0).size());
-    }
-
-    @Test
     void debugBecomesInfoInProductionOnly() {
         assertEquals(
                 new ConfigRules.LogLevel("INFO", true), ConfigRules.resolveLogLevel("debug", true));
@@ -100,52 +77,5 @@ class ConfigRulesTest {
         assertEquals(
                 new ConfigRules.LogLevel("ERROR", false),
                 ConfigRules.resolveLogLevel("error", true));
-    }
-
-    @Test
-    void proxyHopsBoundary() {
-        for (int hops : new int[] {0, 1, 2}) {
-            assertTrue(ConfigRules.problems("Name", GOOD_URL, "INFO", false, hops).isEmpty());
-        }
-        assertEquals(1, ConfigRules.problems("Name", GOOD_URL, "INFO", false, -1).size());
-        assertEquals(1, ConfigRules.problems("Name", GOOD_URL, "INFO", false, 3).size());
-    }
-
-    @Test
-    void reportsEveryProblemWithoutShowingValues() {
-        var problems = ConfigRules.problems("", "http://secret-host.example", "LOUD", false, 0);
-        assertEquals(3, problems.size());
-        problems.forEach(p -> {
-            assertFalse(p.contains("secret-host"));
-            assertFalse(p.contains("LOUD"));
-        });
-    }
-
-    @org.junit.jupiter.api.Test
-    void theImageOriginMustBeAPlainHttpsAddressWithATrailingSlash() {
-        for (String good :
-                new String[] {
-                    "https://storage.googleapis.com/my-bucket/",
-                    "https://images.example.org/",
-                    "https://a.b:8443/x/y/"
-                }) {
-            org.junit.jupiter.api.Assertions.assertTrue(ConfigRules.validImageOrigin(good), good);
-        }
-        for (String bad :
-                new String[] {
-                    null,
-                    "",
-                    "http://images.example.org/",
-                    "https://images.example.org",
-                    "https://x.example/; script-src *",
-                    "https://x.example/ img-src *",
-                    "https://x.example/\r\nSet-Cookie: a=b",
-                    "*",
-                    "https://*.example.org/",
-                    "https:///"
-                }) {
-            org.junit.jupiter.api.Assertions.assertFalse(
-                    ConfigRules.validImageOrigin(bad), String.valueOf(bad));
-        }
     }
 }

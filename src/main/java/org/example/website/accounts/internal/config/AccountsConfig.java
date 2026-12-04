@@ -2,6 +2,9 @@ package org.example.website.accounts.internal.config;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -9,7 +12,11 @@ import java.util.Optional;
 @ConfigMapping(prefix = "accounts")
 public interface AccountsConfig {
 
+    /** The shortest pepper the application accepts (LOG-19). */
+    int PEPPER_MIN_LENGTH = 32;
+
     /** The secret that is mixed into every password before hashing (LOG-18). Never logged. */
+    @Size(min = PEPPER_MIN_LENGTH, message = "must be at least 32 characters")
     String passwordPepper();
 
     /**
@@ -23,6 +30,8 @@ public interface AccountsConfig {
 
     /** How many password hashes may run at the same time (LOG-23, HOS-24). */
     @WithDefault("4")
+    @Min(1)
+    @Max(32)
     int maxConcurrentHashes();
 
     /** Allow the in-memory stores. Never switched on for a real deployment. */

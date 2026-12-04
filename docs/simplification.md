@@ -60,6 +60,14 @@ The smaller findings of the review (item 9) are planned later as separate items;
 
 **Done when** the four rule classes are gone or contain only the cross-setting rules, and every rule that existed before has a test.
 
+**As built (2026-12-04).** The check came out right: Quarkus 4.0.1 reports `accounts.password-pepper must be at least 32 characters`, without the value. Differences from the plan above:
+- The email rule is a constraint of our own, `@ValidEmail` in `platform.api.support`, and not a `@Pattern`: the check is deliberately not a regular expression, because CodeQL found that one can take quadratic time (`EmailAddress.isValid`, which `AccountsRules.validEmail` now calls).
+- The bucket origins for the CSP header became a `@Pattern` too (`PlatformConfig.ORIGIN`), so only the base address (which accepts `http://localhost` in dev and test) and the log level in production stay in `ConfigRules`.
+- `AccountsStartup` and `LegalStartup` had nothing left to do and are removed, with `AccountsConfigRules` and `LegalRules`. The line that said which accounts storage is used went with `AccountsStartup`; SIM-3 adds it to `PlatformStartup`.
+- The legal email settings are no longer stripped before the check: a value with spaces or a line break is refused, as the sender address always was.
+- The messages now name the property (`legal.privacy-email`), not the environment variable (`LEGAL_PRIVACY_EMAIL`). The environment variable is the property in capitals with `_` for `.` and `-`.
+- The tests use `ConfigCheck`, which builds a SmallRye config with the same Bean Validation validator as Quarkus.
+
 ## SIM-3: One storage switch
 **Now.** Four settings (`accounts.`, `content.`, `limits.` and `songs.allow-in-memory-storage`) are all read from the same environment variable `ACCOUNTS_ALLOW_IN_MEMORY_STORAGE`, and five choice classes decide between memory and the cloud. `InMemoryStorage` checks in every method whether it is allowed, although it is only chosen when it is.
 
@@ -197,4 +205,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 done (2026-12-04); SIM-2 to SIM-8 not started.
+Agreed 2026-12-03. SIM-1 and SIM-2 done (2026-12-04); SIM-3 to SIM-8 not started.

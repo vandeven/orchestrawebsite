@@ -34,7 +34,6 @@ public class Argon2PasswordHasher implements PasswordHasher {
     static final int PARALLELISM = 1;
     static final int SALT_BYTES = 16;
     static final int HASH_BYTES = 32;
-    public static final int PEPPER_MIN_LENGTH = 32;
 
     /** How long a request waits for a free hashing slot before it gets the "busy" message. */
     static final long MAX_WAIT_MILLIS = 3_000;
