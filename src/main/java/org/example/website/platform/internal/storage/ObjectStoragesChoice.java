@@ -1,22 +1,23 @@
-package org.example.website.content.internal.images;
+package org.example.website.platform.internal.storage;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import org.example.website.platform.api.PlatformConfig;
 import org.example.website.platform.api.PlatformConfig.Storage;
+import org.example.website.platform.api.storage.ObjectStorages;
 
-/** Chooses the image storage (ARC-6): Cloud Storage, or memory for tests and development. */
+/** Chooses the object storage (ARC-6): Cloud Storage, or memory with {@code STORAGE=memory}. */
 @ApplicationScoped
-public class ImageStorageChoice {
+public class ObjectStoragesChoice {
 
     @Inject PlatformConfig config;
-    @Inject InMemoryImageStorage memory;
-    @Inject GcsImageStorage gcs;
+    @Inject InMemoryObjectStorages memory;
+    @Inject GcsObjectStorages gcs;
 
     @Produces
     @ApplicationScoped
-    ImageStorage imageStorage() {
+    ObjectStorages objectStorages() {
         return config.storage() == Storage.MEMORY ? memory : gcs;
     }
 }

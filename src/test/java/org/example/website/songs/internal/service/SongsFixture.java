@@ -11,8 +11,8 @@ import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.audit.api.AuditEntry;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.example.website.songs.internal.config.SongsConfig;
-import org.example.website.songs.internal.files.InMemoryFileStorage;
 import org.example.website.songs.internal.store.memory.InMemorySongs;
 
 /** Test only: the songs services wired to in-memory stores, without the application running. */
@@ -51,7 +51,8 @@ final class SongsFixture {
                 }
             };
     final InMemorySongs store = new InMemorySongs();
-    final InMemoryFileStorage storage = new InMemoryFileStorage();
+    final InMemoryObjectStorages storages = new InMemoryObjectStorages();
+    final InMemoryObjectStorages.Bucket storage = storages.forBucket("files");
     final InMemoryRateLimiter limiter = new InMemoryRateLimiter(clock);
     final List<AuditEntry> audited = new ArrayList<>();
     final SongManagementImpl management = new SongManagementImpl();
@@ -64,14 +65,15 @@ final class SongsFixture {
     SongsFixture() {
         management.songs = store;
         management.files = store;
-        management.storage = storage;
+        management.storages = storages;
         management.audit = audited::add;
         management.limiter = limiter;
         management.config = config;
         management.clock = clock;
         catalog.songs = store;
         catalog.files = store;
-        catalog.storage = storage;
+        catalog.storages = storages;
+        catalog.config = config;
         catalog.clock = clock;
     }
 

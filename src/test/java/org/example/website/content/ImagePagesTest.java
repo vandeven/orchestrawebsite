@@ -17,9 +17,9 @@ import org.example.website.content.api.images.ImageLibrary;
 import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.content.internal.images.ImageFiles;
-import org.example.website.content.internal.images.InMemoryImageStorage;
 import org.example.website.content.internal.store.memory.InMemoryImages;
 import org.example.website.platform.internal.limits.InMemoryRateLimiter;
+import org.example.website.platform.internal.storage.InMemoryObjectStorages;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 @QuarkusTest
 class ImagePagesTest {
 
-    @Inject InMemoryImageStorage storage;
+    @Inject InMemoryObjectStorages storages;
+    InMemoryObjectStorages.Bucket storage;
     @Inject InMemoryImages images;
     @Inject InMemoryRateLimiter limits;
     @Inject EditableTexts texts;
@@ -42,6 +43,7 @@ class ImagePagesTest {
     @BeforeEach
     @AfterEach
     void clean() {
+        storage = storages.forBucket("images");
         storage.clear();
         images.clear();
         limits.clear();
