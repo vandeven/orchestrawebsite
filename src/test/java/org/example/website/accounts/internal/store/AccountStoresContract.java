@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,18 +22,11 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class AccountStoresContract {
 
-    /** The moment the stores see as "now", which a test can move. */
-    public static final Instant START = Instant.parse("2026-11-18T10:00:00Z");
-
     public abstract UserRepository users();
 
     public abstract SessionRepository sessions();
 
     public abstract RecoveryTokenRepository recoveryTokens();
-
-    public abstract AttemptStore attempts();
-
-    public abstract void moveClock(Duration by);
 
     private static String random() {
         return UUID.randomUUID().toString();
@@ -241,82 +233,5 @@ public abstract class AccountStoresContract {
         assertTrue(recoveryTokens().findByHash(a).isEmpty());
         assertTrue(recoveryTokens().findByHash(b).isEmpty());
         assertTrue(recoveryTokens().findByHash(c).isPresent());
-    }
-
-    // Login counters
-
-    @Test
-    void aCounterThatDoesNotExistIsEmpty() {
-        assertEquals(AttemptCounter.EMPTY, attempts().get(random()));
-    }
-
-    @Test
-    void aCounterIsChangedAndKeptUntilItExpires() {
-        String key = random();
-        Instant until = START.plusSeconds(90);
-        AttemptCounter changed =
-                attempts()
-                        .update(
-                                key,
-                                Duration.ofHours(1),
-                                c -> new AttemptCounter(c.failures() + 1, START, until));
-        assertEquals(new AttemptCounter(1, START, until), changed);
-        assertEquals(changed, attempts().get(key));
-        attempts()
-                .update(
-                        key,
-                        Duration.ofHours(1),
-                        c -> new AttemptCounter(c.failures() + 1, c.windowStart(), until));
-        assertEquals(2, attempts().get(key).failures());
-
-        moveClock(Duration.ofMinutes(59));
-        assertEquals(2, attempts().get(key).failures(), "still inside the hour");
-        moveClock(Duration.ofMinutes(2));
-        assertEquals(AttemptCounter.EMPTY, attempts().get(key), "expired counters count as empty");
-        assertEquals(
-                1,
-                attempts()
-                        .update(
-                                key,
-                                Duration.ofHours(1),
-                                c -> new AttemptCounter(c.failures() + 1, START, until))
-                        .failures(),
-                "an expired counter starts again at one");
-    }
-
-    @Test
-    void aResetStartsAgain() {
-        String key = random();
-        attempts().update(key, Duration.ofHours(1), c -> new AttemptCounter(5, START, START));
-        attempts().reset(key);
-        assertEquals(AttemptCounter.EMPTY, attempts().get(key));
-        attempts().reset(key); // again: not an error
-    }
-
-    @Test
-    void failuresAtTheSameMomentAllCount() throws Exception {
-        String key = random();
-        int threads = 8;
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        try {
-            List<Future<?>> done = new ArrayList<>();
-            for (int i = 0; i < threads; i++) {
-                done.add(
-                        pool.submit(() ->
-                                attempts()
-                                        .update(
-                                                key,
-                                                Duration.ofHours(1),
-                                                c ->
-                                                        new AttemptCounter(
-                                                                c.failures() + 1, START, START))));
-            }
-            for (Future<?> result : done) {
-                result.get(60, TimeUnit.SECONDS);
-            }
-            assertEquals(threads, attempts().get(key).failures());
-        } finally {
-            pool.shutdownNow();
-        }
     }
 }

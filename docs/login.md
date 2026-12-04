@@ -43,9 +43,15 @@ Give members, admins and the master one separate page to log in and out, and a w
 
 ### Abuse protection
 13. LOG-13: **Rate limiting that works on shared networks.** Members often log in from the same place (for example the WiFi of the rehearsal room), so they share one IP address. The limits are therefore based mainly on the account, and an attacker must not be able to lock out a member on purpose:
-    - **Per account and visitor:** failed logins for the same address from the same visitor (the same address and a hash of the IP address) are answered with a growing delay (for example 1, 2, 4, 8 seconds up to 5 minutes), not with a lock. Attempts during the delay get the message "Too many attempts, try again in a moment" (HTTP 429).
-    - **Per account in total:** a high limit on failed logins for one account from all visitors together (for example 100 an hour) slows that account down for everyone and alerts the owner; the account's owner can still use the password recovery.
-    - **Per visitor:** a generous limit on failed logins from one IP address across all accounts (for example 200 an hour), which stops password spraying without blocking a shared network.
+    Three counters, all keyed with keyed hashes (never an address or an IP address):
+
+    | Counter | Key | Limit | Effect |
+    |---------|-----|-------|--------|
+    | One account from one visitor | `login-account-visitor:<account>:<visitor>` | 5 failures in 5 minutes | That visitor is refused for the rest of those 5 minutes. A right password resets it. |
+    | One visitor across all accounts | `login-visitor:<visitor>` | 200 failures in 1 hour | That visitor is refused for the rest of the hour: this stops password spraying without blocking a shared network. |
+    | One account from everybody | `login-account:<account>` | 100 failures in 1 hour | **Only an alert** to the owner; nobody is slowed down. |
+
+    Attempts that are refused get the message "Too many attempts, try again in a moment" (HTTP 429 with `Retry-After`), also with the right password. There is no limit that slows an account down for everyone: that was the only limit one person could cause for another member, so leaving it out keeps "nobody can lock a member out on purpose". Argon2id (LOG-16), the password policy and the per-visitor limit are the defence against guessing (decided 2026-12-03, SIM-5).
     - The message for a wrong password stays the same (LOG-5). The counters are kept in the database, with a short expiry, so they work across all instances. For an unknown address the server still does the same password check work (a dummy hash), so response time does not reveal whether an account exists.
 14. LOG-14: The login and logout requests are protected against cross-site request forgery (CSRF).
 15. LOG-15: Passwords are never logged (see [logging](logging.md), LGG-5), never put in URLs and never sent by email. Login is only possible over HTTPS.
@@ -101,11 +107,11 @@ These run against the Firestore emulator, so no real accounts are used.
   - Unknown address and wrong password take about the same time (dummy hash).
 - **Security tests:** a separate test group for attacks, run against the real application and the Firestore emulator in the pipeline (see [security scanning](security-scanning.md)):
   - **Credential attacks:**
-    - Many wrong passwords for one address from one visitor end in growing delays and then the "try again in a moment" message, with the same general message for a wrong password (LOG-5, LOG-13). Attempts during the delay are refused, also when the password is right.
+    - Five wrong passwords for one address from one visitor end in the "try again in a moment" message for the rest of the 5 minutes, with the same general message for a wrong password (LOG-5, LOG-13). Attempts during the wait are refused, also when the password is right; a right password before the limit resets the counter.
     - Many addresses tried from one visitor are limited as well (password spraying), but the limit is high enough for a shared network: 20 members logging in with the right password from one IP address are all accepted.
-    - A visitor from another IP address cannot lock a member out: wrong attempts from one IP address do not delay the member's own logins from another one (until the high total limit for the account is reached).
+    - A visitor from another IP address cannot lock a member out: wrong attempts from one IP address do not delay the member's own logins from another one, and 100 failures on one account only alert the owner.
     - Counters work across several application instances (two instances started in the test share the same limit).
-    - Delays and counters expire again after a while.
+    - Waits and counters expire again after their period.
   - **Account enumeration:** the response body, status code, headers and (within a small margin) the response time are the same for an unknown address, a known address with a wrong password and a user without a password (LOG-5, LOG-13). The same holds for the password recovery page (USR-18).
   - **Injection and unusual input:** SQL, NoSQL and query-like strings, HTML and script tags, very long values, null bytes, line breaks and unicode tricks in the email and password fields are rejected or treated as plain text, never cause an error page with details, and never show the input unescaped in the response.
   - **Open redirect:** the return page value cannot send the visitor to another site, including with encoded characters (`%2f%2f`), backslashes (`/\example.org`) and `javascript:` values (LOG-6).

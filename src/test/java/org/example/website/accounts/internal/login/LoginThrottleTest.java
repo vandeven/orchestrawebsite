@@ -18,19 +18,19 @@ import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.accounts.internal.config.AccountsConfig;
 import org.example.website.accounts.internal.security.Fingerprints;
-import org.example.website.accounts.internal.store.memory.InMemoryStorage;
 import org.example.website.platform.TestClock;
+import org.example.website.platform.internal.limits.InMemoryRateLimiter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/** LOG-13: the three limits on failed logins, with a clock that tests control. */
+/** LOG-13 (SIM-5): the three counters of failed logins, with a clock that tests control. */
 @QuarkusTest
 class LoginThrottleTest {
 
     @Inject TestAccounts accounts;
     @Inject LoginService login;
     @Inject LoginThrottle throttle;
-    @Inject InMemoryStorage storage;
+    @Inject InMemoryRateLimiter limiter;
     @Inject TestClock clock;
     @Inject Fingerprints fingerprints;
     @Inject AccountsConfig config;
@@ -52,165 +52,118 @@ class LoginThrottleTest {
         return login.login(user.email(), TestAccounts.PASSWORD, address);
     }
 
+    private void wrongTimes(int times, UserSummary user, String address) {
+        for (int i = 0; i < times; i++) {
+            assertTrue(wrong(user, address) instanceof LoginResult.Failed, "failure " + (i + 1));
+        }
+    }
+
     /** The wait as the page reports it: whole seconds, rounded up. */
     private static long seconds(LoginResult result) {
         return (((LoginResult.Throttled) result).retryAfter().toMillis() + 999) / 1000;
     }
 
-    // One account from one visitor: a growing wait, not a lock
+    // One account from one visitor: 5 failures in 5 minutes
 
     @Test
-    void theWaitDoublesWithEveryFailureUpToFiveMinutes() {
-        assertEquals(Duration.ofSeconds(1), throttle.delayFor(1));
-        assertEquals(Duration.ofSeconds(2), throttle.delayFor(2));
-        assertEquals(Duration.ofSeconds(4), throttle.delayFor(3));
-        assertEquals(Duration.ofSeconds(8), throttle.delayFor(4));
-        assertEquals(Duration.ofSeconds(256), throttle.delayFor(9));
-        assertEquals(Duration.ofSeconds(300), throttle.delayFor(10), "capped at 5 minutes");
-        assertEquals(Duration.ofSeconds(300), throttle.delayFor(500));
+    void fourFailuresAreAllowedAndTheFifthMakesTheVisitorWait() {
+        UserSummary user = accounts.newUser(Role.MEMBER);
+        String address = visitor();
+        wrongTimes(4, user, address);
+        assertTrue(right(user, address) instanceof LoginResult.LoggedIn, "4 mistakes are fine");
+
+        String other = visitor();
+        wrongTimes(5, user, other);
+        LoginResult refused = right(user, other);
+        assertTrue(refused instanceof LoginResult.Throttled, "even the right password waits");
+        assertEquals(300, seconds(refused), "the rest of the 5 minutes");
     }
 
     @Test
-    void anAttemptDuringTheWaitIsRefusedEvenWithTheRightPassword() {
+    void theWaitEndsWithTheFiveMinutes() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String address = visitor();
+        wrongTimes(3, user, address);
+        clock.advance(Duration.ofMinutes(2));
+        wrongTimes(2, user, address);
 
-        assertTrue(wrong(user, address) instanceof LoginResult.Failed);
-        LoginResult during = right(user, address);
-        assertTrue(
-                during instanceof LoginResult.Throttled,
-                "the right password is refused during the wait");
-        assertTrue(seconds(during) <= 1);
+        LoginResult refused = right(user, address);
+        assertEquals(180, seconds(refused), "the period started with the first failure");
+        clock.advance(Duration.ofMinutes(3).minusSeconds(1));
+        assertTrue(right(user, address) instanceof LoginResult.Throttled);
+        clock.advance(Duration.ofSeconds(1));
+        assertTrue(right(user, address) instanceof LoginResult.LoggedIn, "a wait, not a lock");
     }
 
     @Test
-    void afterTheWaitTheNextAttemptIsAllowedAndTheNextWaitIsLonger() {
+    void aRightPasswordResetsTheCounterOfThatAccountAndVisitor() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String address = visitor();
-
-        wrong(user, address); // wait 1 second
-        clock.advance(Duration.ofSeconds(1));
-        assertTrue(
-                wrong(user, address) instanceof LoginResult.Failed, "allowed again after 1 second");
-
-        LoginResult second = right(user, address); // wait 2 seconds now
-        assertTrue(second instanceof LoginResult.Throttled);
-        assertEquals(2, seconds(second));
-        clock.advance(Duration.ofSeconds(1));
-        assertTrue(
-                right(user, address) instanceof LoginResult.Throttled,
-                "1 of 2 seconds is not enough");
-        clock.advance(Duration.ofSeconds(1));
-        assertTrue(
-                right(user, address) instanceof LoginResult.LoggedIn, "it is a wait, not a lock");
-    }
-
-    @Test
-    void aRightPasswordEndsTheWaitingForThatAccountAndVisitor() {
-        UserSummary user = accounts.newUser(Role.MEMBER);
-        String address = visitor();
-        for (int i = 0; i < 3; i++) {
-            wrong(user, address);
-            clock.advance(Duration.ofSeconds(10));
-        }
+        wrongTimes(4, user, address);
         assertTrue(right(user, address) instanceof LoginResult.LoggedIn);
-        // The counter is gone: the next failure starts at one second again
-        wrong(user, address);
-        assertEquals(1, seconds(right(user, address)));
+        wrongTimes(4, user, address); // would be 8 without the reset
+        assertTrue(right(user, address) instanceof LoginResult.LoggedIn);
     }
 
     @Test
-    void anotherVisitorIsNotSlowedDownByTheFailuresOfThisOne() {
+    void anotherVisitorIsNotBlockedByTheFailuresOfThisOne() {
         // Nobody can lock a member out on purpose (LOG-13)
         UserSummary member = accounts.newUser(Role.MEMBER);
         String attacker = visitor();
-        for (int i = 0; i < 12; i++) {
-            wrong(member, attacker);
-            clock.advance(Duration.ofMinutes(10));
-        }
-        wrong(member, attacker); // the attacker is now waiting a long time
+        wrongTimes(5, member, attacker);
         assertTrue(right(member, attacker) instanceof LoginResult.Throttled);
-
         assertTrue(
                 right(member, visitor()) instanceof LoginResult.LoggedIn,
                 "the member's own visitor is fine");
     }
 
     @Test
-    void failuresForOneAccountDoNotSlowDownAnotherAccountFromTheSameVisitor() {
+    void failuresForOneAccountDoNotBlockAnotherAccountFromTheSameVisitor() {
         UserSummary a = accounts.newUser(Role.MEMBER);
         UserSummary b = accounts.newUser(Role.MEMBER);
         String address = visitor();
-        wrong(a, address);
+        wrongTimes(5, a, address);
         assertTrue(right(b, address) instanceof LoginResult.LoggedIn);
     }
 
     @Test
-    void anAddressWithoutAnAccountIsSlowedDownInTheSameWay() {
+    void anAddressWithoutAnAccountIsRefusedInTheSameWay() {
         // Otherwise the waiting would show which addresses have an account
         String address = visitor();
         String unknown = "nobody-" + UUID.randomUUID() + "@example.test";
-        assertTrue(
-                login.login(unknown, "wrong-password-xyz", address) instanceof LoginResult.Failed);
-        LoginResult second = login.login(unknown, "wrong-password-xyz", address);
-        assertTrue(second instanceof LoginResult.Throttled);
-        assertEquals(1, seconds(second));
-    }
-
-    @Test
-    void theCountersExpireAfterTheCountingPeriod() {
-        UserSummary user = accounts.newUser(Role.MEMBER);
-        String address = visitor();
-        for (int i = 0; i < 4; i++) {
-            wrong(user, address);
-            clock.advance(Duration.ofMinutes(1));
+        for (int i = 0; i < 5; i++) {
+            assertTrue(
+                    login.login(unknown, "wrong-password-xyz", address)
+                            instanceof LoginResult.Failed);
         }
-        clock.advance(Duration.ofHours(2));
-        wrong(user, address); // starts again at one
-        assertEquals(1, seconds(right(user, address)));
+        LoginResult refused = login.login(unknown, "wrong-password-xyz", address);
+        assertTrue(refused instanceof LoginResult.Throttled);
+        assertEquals(300, seconds(refused));
     }
 
-    // One account from everybody
+    // One account from everybody: only the alert
 
     @Test
-    void anAccountThatIsAttackedFromManyPlacesIsSlowedDownForEveryoneAndTheOwnerIsAlerted() {
+    void anAccountAttackedFromManyPlacesAlertsTheOwnerAndBlocksNobody() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         List<LogRecord> logs =
                 TestLogs.capture(() -> {
-                    for (int i = 0; i < 100; i++) {
+                    for (int i = 0; i < 150; i++) {
                         assertTrue(
                                 wrong(user, visitor()) instanceof LoginResult.Failed,
                                 "attempt " + i);
                     }
                 });
 
-        // 100 failures from 100 different visitors: now everyone waits, also with the right
-        // password
-        LoginResult next = right(user, visitor());
-        assertTrue(next instanceof LoginResult.Throttled);
-        assertEquals(30, seconds(next), "one attempt every 30 seconds");
-
+        assertTrue(
+                right(user, visitor()) instanceof LoginResult.LoggedIn,
+                "the member can still log in: nobody is slowed down");
         long alerts = logs.stream().filter(r -> TestLogs.everything(r).contains("ALERT")).count();
-        assertEquals(1, alerts, "the owner is alerted once, when the limit is reached");
+        assertEquals(1, alerts, "the owner is alerted once, when the 100th failure is reached");
         for (LogRecord record : logs) {
             assertFalse(
                     TestLogs.everything(record).contains(user.email()), "no address in the log");
         }
-
-        // It is a slow down, not a lock: the member can still log in after the wait
-        clock.advance(Duration.ofSeconds(31));
-        assertTrue(right(user, visitor()) instanceof LoginResult.LoggedIn);
-    }
-
-    @Test
-    void theAccountLimitEndsWithTheCountingPeriod() {
-        UserSummary user = accounts.newUser(Role.MEMBER);
-        for (int i = 0; i < 100; i++) {
-            wrong(user, visitor());
-        }
-        assertTrue(right(user, visitor()) instanceof LoginResult.Throttled);
-        clock.advance(Duration.ofHours(1).plusSeconds(1));
-        assertTrue(right(user, visitor()) instanceof LoginResult.LoggedIn);
     }
 
     // One visitor across all accounts: password spraying
@@ -256,14 +209,24 @@ class LoginThrottleTest {
     }
 
     @Test
+    void aMemberOnTheNetworkOfASprayerIsOnlyRefusedAfter200Failures() {
+        String sharedWifi = visitor();
+        UserSummary member = accounts.newUser(Role.MEMBER);
+        for (int i = 0; i < 199; i++) {
+            login.login("target-" + i + "@example.test", "Spring2026!pw", sharedWifi);
+        }
+        assertTrue(right(member, sharedWifi) instanceof LoginResult.LoggedIn, "199 failures");
+        login.login("target-199@example.test", "Spring2026!pw", sharedWifi);
+        assertTrue(right(member, sharedWifi) instanceof LoginResult.Throttled, "200 failures");
+    }
+
+    @Test
     void membersWhoMistypeOnASharedNetworkOnlyWaitForThemselves() {
         String sharedWifi = visitor();
         UserSummary clumsy = accounts.newUser(Role.MEMBER);
         UserSummary careful = accounts.newUser(Role.MEMBER);
-        for (int i = 0; i < 3; i++) {
-            wrong(clumsy, sharedWifi);
-            clock.advance(Duration.ofSeconds(20));
-        }
+        wrongTimes(5, clumsy, sharedWifi);
+        assertTrue(right(clumsy, sharedWifi) instanceof LoginResult.Throttled);
         assertTrue(right(careful, sharedWifi) instanceof LoginResult.LoggedIn);
     }
 
@@ -274,30 +237,32 @@ class LoginThrottleTest {
         UserSummary user = accounts.newUser(Role.MEMBER);
         String address = "198.51.100.23";
         wrong(user, address);
-        assertFalse(storage.counterKeys().isEmpty());
-        for (String key : storage.counterKeys()) {
+        List<String> keys = limiter.keys().stream().filter(k -> k.startsWith("login-")).toList();
+        assertFalse(keys.isEmpty());
+        for (String key : keys) {
             assertFalse(key.contains(user.email()), key);
             assertFalse(key.contains("example.test"), key);
             assertFalse(key.contains("198.51"), key);
-            assertTrue(key.length() < 120, "only hashes");
+            assertTrue(key.length() < 200, "only hashes");
         }
     }
 
     @Test
-    void twoInstancesOfTheApplicationShareOneLimitThroughTheStore() {
-        // Two services that use the same store behave as two instances that use the same database
+    void twoInstancesOfTheApplicationShareOneLimitThroughTheCounters() {
+        // Two services that use the same counters behave as two instances that use one database
         LoginThrottle other = new LoginThrottle();
-        other.store = storage;
+        other.limiter = limiter;
         other.fingerprints = fingerprints;
         other.config = config;
-        other.clock = clock;
 
         String email = "shared-" + UUID.randomUUID() + "@example.test";
         String address = visitor();
-        throttle.recordFailure(email, address);
+        for (int i = 0; i < 5; i++) {
+            throttle.recordFailure(email, address);
+        }
         assertTrue(
                 other.waitTime(email, address).isPresent(),
-                "the second instance sees the first one's failure");
+                "the second instance sees the first one's failures");
         assertEquals(
                 throttle.waitTime(email, address).orElseThrow().toSeconds(),
                 other.waitTime(email, address).orElseThrow().toSeconds(),
@@ -305,7 +270,7 @@ class LoginThrottleTest {
     }
 
     @Test
-    void withoutAVisitorAddressOnlyTheAccountLimitApplies() {
+    void withoutAVisitorAddressNoLimitApplies() {
         UserSummary user = accounts.newUser(Role.MEMBER);
         for (int i = 0; i < 20; i++) {
             assertTrue(

@@ -157,6 +157,14 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 
 **Done when** only `platform` has a counter implementation and `attempts` is gone from code and infrastructure.
 
+**As built (2026-12-04).** As planned, with these details:
+- `RateLimiter.peek(key)` takes no period: the period is the one the first `hit` gave the counter, as Firestore already stored it (`expiresAt`). The in-memory limiter now stores the end of the period too, so both behave the same. `Hit.NONE` is "nothing counted".
+- The settings are `accounts.account-visitor-failures` (5), `account-visitor-period` (5 minutes), `visitor-failures` (200), `account-alert-failures` (100) and `failure-period` (1 hour), each with `@Min(1)` where it is a count.
+- A login without a visitor address (not a web request; the web layer always has one) only counts toward the alert and is never refused. Before, it could be slowed down by the account limit, which is gone.
+- `InMemoryStorage` lost its counters and with them its clock; the store contract lost its counter cases and `moveClock`. The concurrency case lives on in `RateLimiterContract`, which now also covers `peek` and `reset` against memory and the emulator.
+- The test that no key holds an address uses `InMemoryRateLimiter.keys()`.
+- Tests that relied on the 1-second wait after one wrong password now make five mistakes (`RateLimitWebTest`, `AccountWebTest`, `AccountServiceTest`); the expected `Retry-After` is 300.
+
 ## SIM-6: Destructive actions without the confirmation field
 **Now.** Destructive endpoints carry `@Destructive`; `DestructiveInterceptor` finds the `confirm` form parameter by reflection and refuses the request unless it is `yes`; `@DestroysData` on the api methods and architecture rules tie the two together; five templates send a hidden `confirm=yes` field.
 
@@ -220,4 +228,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - `demo/` (a second user interface to keep in step), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-4 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-5 to SIM-8 not started.
+Agreed 2026-12-03. SIM-1 to SIM-5 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-6 to SIM-8 not started.
