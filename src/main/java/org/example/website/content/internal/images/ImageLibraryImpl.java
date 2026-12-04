@@ -168,9 +168,8 @@ public class ImageLibraryImpl implements ImageLibrary {
 
     private List<TextKeyHtml> usage() {
         List<TextKeyHtml> all = new ArrayList<>();
-        for (TextKey key : TextKey.values()) {
-            all.add(new TextKeyHtml(key, texts.get(key).html()));
-        }
+        texts.getAll(TextKey.values())
+                .forEach((key, text) -> all.add(new TextKeyHtml(key, text.html())));
         return all;
     }
 

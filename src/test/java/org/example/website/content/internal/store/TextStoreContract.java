@@ -28,6 +28,19 @@ public abstract class TextStoreContract {
     }
 
     @Test
+    void severalTextsComeInOneMapWithoutTheOnesNeverSaved() {
+        Instant moment = Instant.parse("2026-11-23T10:15:30Z");
+        texts().save(new EditableText(TextKey.ABOUT, "<p>About</p>", moment));
+        texts().save(new EditableText(TextKey.AGENDA, "<p>Agenda</p>", moment));
+        var found =
+                texts().findAll(java.util.List.of(TextKey.ABOUT, TextKey.AGENDA, TextKey.AUDITION));
+        assertEquals(2, found.size());
+        assertEquals("<p>About</p>", found.get(TextKey.ABOUT).html());
+        assertEquals(moment, found.get(TextKey.AGENDA).changedAt());
+        assertTrue(texts().findAll(java.util.List.of()).isEmpty());
+    }
+
+    @Test
     void aSavedTextComesBack() {
         Instant moment = Instant.parse("2026-11-23T10:15:30.123456Z");
         texts().save(new EditableText(TextKey.ABOUT, "<p>Hello</p>", moment));

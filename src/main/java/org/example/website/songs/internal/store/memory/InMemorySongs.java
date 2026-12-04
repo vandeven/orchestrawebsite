@@ -3,12 +3,14 @@ package org.example.website.songs.internal.store.memory;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.example.website.songs.api.Song;
 import org.example.website.songs.api.SongFile;
 import org.example.website.songs.internal.store.SongFileRepository;
@@ -38,6 +40,16 @@ public class InMemorySongs implements SongRepository, SongFileRepository {
     }
 
     @Override
+    public List<Song> findActive() {
+        return songs.values().stream().filter(song -> !song.archived()).toList();
+    }
+
+    @Override
+    public int highestDisplayOrder() {
+        return songs.values().stream().mapToInt(Song::displayOrder).max().orElse(-1);
+    }
+
+    @Override
     public void delete(UUID id) {
         songs.remove(id);
     }
@@ -58,6 +70,14 @@ public class InMemorySongs implements SongRepository, SongFileRepository {
                 .filter(file -> file.songId().equals(songId))
                 .sorted(Comparator.comparing(SongFile::uploadedAt))
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, List<SongFile>> findBySongs(Collection<UUID> songIds) {
+        return files.values().stream()
+                .filter(file -> songIds.contains(file.songId()))
+                .sorted(Comparator.comparing(SongFile::uploadedAt))
+                .collect(Collectors.groupingBy(SongFile::songId));
     }
 
     @Override

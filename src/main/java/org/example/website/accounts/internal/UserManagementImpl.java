@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.example.website.accounts.api.recovery.RecoveryService;
@@ -39,8 +40,12 @@ class UserManagementImpl implements UserManagement {
     public List<UserRow> list(UUID actorId, Query query) {
         UserRecord actor = manager(actorId, null);
         Comparator<UserRecord> order = comparator(query.sort());
-        return users.findAll().stream()
-                .filter(user -> query.role() == null || user.role() == query.role())
+        // The overview shows every user, so only the role filter can be left to the database.
+        // Sorting stays here: the list is small, and Firestore leaves out documents that lack the
+        // field it sorts on (never logged in, never sent).
+        List<UserRecord> found =
+                query.role() == null ? users.findAll() : users.findByRoles(Set.of(query.role()));
+        return found.stream()
                 .sorted(query.ascending() ? order : order.reversed())
                 .map(user ->
                         new UserRow(user.summary(), UserRules.actions(actor.role(), user.role())))

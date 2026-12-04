@@ -19,7 +19,6 @@ import org.example.website.accounts.api.login.CurrentUser;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
 import org.example.website.platform.api.errors.InvalidInput;
-import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.support.AmsterdamTime;
 import org.example.website.songs.api.FileType;
@@ -383,14 +382,7 @@ public class SongManagementResource {
     }
 
     private UUID songOf(UUID fileId) {
-        for (SongWithFiles item : management.all(currentUser.require())) {
-            for (SongFile file : item.files()) {
-                if (file.id().equals(fileId)) {
-                    return item.song().id();
-                }
-            }
-        }
-        throw new ResourceNotFound("No such file");
+        return management.songOf(fileId, currentUser.require());
     }
 
     private static SongRow row(SongWithFiles item) {

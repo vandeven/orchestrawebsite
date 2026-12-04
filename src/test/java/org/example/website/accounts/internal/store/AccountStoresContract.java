@@ -63,6 +63,24 @@ public abstract class AccountStoresContract {
     }
 
     @Test
+    void findByRolesGivesOnlyThoseRoles() {
+        // Other cases leave users behind, so this looks only at its own three
+        UserRecord member = user(random() + "@example.test");
+        UserRecord admin = user(random() + "@example.test").withRole(Role.ADMIN);
+        UserRecord master = user(random() + "@example.test").withRole(Role.MASTER);
+        for (UserRecord user : java.util.List.of(member, admin, master)) {
+            assertTrue(users().insertIfEmailFree(user));
+        }
+        var admins = users().findByRoles(java.util.Set.of(Role.ADMIN, Role.MASTER));
+        assertTrue(admins.contains(admin) && admins.contains(master));
+        assertFalse(admins.contains(member));
+        assertTrue(admins.stream().allMatch(u -> u.role() != Role.MEMBER));
+        var masters = users().findByRoles(java.util.Set.of(Role.MASTER));
+        assertTrue(masters.contains(master) && !masters.contains(admin));
+        assertTrue(users().findByRoles(java.util.Set.of()).isEmpty());
+    }
+
+    @Test
     void optionalFieldsMayBeEmpty() {
         UserRecord saved =
                 new UserRecord(

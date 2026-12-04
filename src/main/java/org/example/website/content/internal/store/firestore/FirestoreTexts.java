@@ -1,11 +1,15 @@
 package org.example.website.content.internal.store.firestore;
 
 import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.example.website.content.api.texts.EditableText;
@@ -28,8 +32,32 @@ public class FirestoreTexts implements TextRepository {
 
     @Override
     public Optional<EditableText> find(TextKey key) {
-        DocumentSnapshot document =
-                database.await(database.firestore().collection(TEXTS).document(key.key()).get());
+        return text(key, database.await(reference(key).get()));
+    }
+
+    /** One {@code getAll} for all keys: one request, however many texts. */
+    @Override
+    public Map<TextKey, EditableText> findAll(Collection<TextKey> keys) {
+        List<TextKey> wanted = List.copyOf(keys);
+        Map<TextKey, EditableText> found = new EnumMap<>(TextKey.class);
+        if (wanted.isEmpty()) {
+            return found;
+        }
+        DocumentReference[] references =
+                wanted.stream().map(this::reference).toArray(DocumentReference[]::new);
+        List<DocumentSnapshot> documents = database.await(database.firestore().getAll(references));
+        for (DocumentSnapshot document : documents) {
+            TextKey key = TextKey.fromKey(document.getId()).orElseThrow();
+            text(key, document).ifPresent(text -> found.put(key, text));
+        }
+        return found;
+    }
+
+    private DocumentReference reference(TextKey key) {
+        return database.firestore().collection(TEXTS).document(key.key());
+    }
+
+    private static Optional<EditableText> text(TextKey key, DocumentSnapshot document) {
         if (!document.exists()) {
             return Optional.empty();
         }
