@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.example.website.accounts.api.users.Role;
 import org.example.website.accounts.internal.store.UserRecord;
@@ -59,6 +60,17 @@ public class FirestoreUsers implements UserRepository {
     @Override
     public List<UserRecord> findAll() {
         return database.await(users().get()).getDocuments().stream()
+                .map(FirestoreUsers::record)
+                .toList();
+    }
+
+    @Override
+    public List<UserRecord> findByRoles(Set<Role> roles) {
+        if (roles.isEmpty()) {
+            return List.of();
+        }
+        List<String> names = roles.stream().map(Role::name).toList();
+        return database.await(users().whereIn("role", names).get()).getDocuments().stream()
                 .map(FirestoreUsers::record)
                 .toList();
     }

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.platform.api.errors.ResourceNotFound;
@@ -42,14 +43,16 @@ public class SongCatalogImpl implements SongCatalog {
     @Override
     public List<SongWithFiles> activeSongs(UserSummary viewer) {
         SongRules.requireMember(viewer);
-        List<Song> active =
-                new ArrayList<>(songs.findAll().stream().filter(s -> !s.archived()).toList());
+        List<Song> active = new ArrayList<>(songs.findActive());
         active.sort(
                 Comparator.comparingInt(Song::displayOrder)
                         .thenComparing(Song::title, String.CASE_INSENSITIVE_ORDER));
+        // The files of all active songs in one go, not one request per song
+        Map<UUID, List<SongFile>> bySong =
+                files.findBySongs(active.stream().map(Song::id).toList());
         List<SongWithFiles> result = new ArrayList<>();
         for (Song song : active) {
-            List<SongFile> sorted = new ArrayList<>(files.findBySong(song.id()));
+            List<SongFile> sorted = new ArrayList<>(bySong.getOrDefault(song.id(), List.of()));
             sorted.sort(
                     Comparator.comparing(SongFile::type)
                             .thenComparing(SongFile::displayName, String.CASE_INSENSITIVE_ORDER));

@@ -3,6 +3,7 @@ package org.example.website.accounts.internal;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Clock;
+import java.util.Set;
 import java.util.UUID;
 import org.example.website.accounts.api.rules.AccountsRules;
 import org.example.website.accounts.api.users.Role;
@@ -43,8 +44,8 @@ class MasterAccountSetup {
         String password = config.masterPassword().orElseThrow();
 
         // A previous master with another address becomes an admin (USR-15)
-        for (UserRecord other : users.findAll()) {
-            if (other.role() == Role.MASTER && !other.email().equals(email)) {
+        for (UserRecord other : users.findByRoles(Set.of(Role.MASTER))) {
+            if (!other.email().equals(email)) {
                 users.update(other.withRole(Role.ADMIN));
                 LOG.info("Master account setup: the previous master became an admin");
             }

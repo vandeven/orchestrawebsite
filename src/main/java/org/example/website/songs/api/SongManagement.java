@@ -24,6 +24,9 @@ public interface SongManagement {
 
     SongWithFiles find(UUID songId, UserSummary actor);
 
+    /** The song a file belongs to. Reads only that file. */
+    UUID songOf(UUID fileId, UserSummary actor);
+
     /** A new song is active (MEM-10). */
     Song add(String title, String notes, UserSummary actor);
 

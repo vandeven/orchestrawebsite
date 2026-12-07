@@ -117,8 +117,9 @@ public class BecomeMemberResource {
             String generalError,
             boolean sent,
             boolean cacheable) {
-        var text = texts.get(TextKey.BECOME_A_MEMBER);
-        var audition = texts.get(TextKey.AUDITION);
+        var both = texts.getAll(TextKey.BECOME_A_MEMBER, TextKey.AUDITION);
+        var text = both.get(TextKey.BECOME_A_MEMBER);
+        var audition = both.get(TextKey.AUDITION);
         Response.ResponseBuilder builder =
                 Response.status(status)
                         .entity(

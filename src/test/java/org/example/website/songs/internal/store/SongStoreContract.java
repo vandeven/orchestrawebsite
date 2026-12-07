@@ -70,6 +70,50 @@ public abstract class SongStoreContract {
     }
 
     @Test
+    void findActiveLeavesOutArchivedSongs() {
+        Song active = song("Active", false, 0);
+        songs().save(active);
+        songs().save(song("Archived", true, 1));
+        assertEquals(List.of(active), songs().findActive());
+    }
+
+    @Test
+    void theHighestDisplayOrderIsMinusOneWithoutSongs() {
+        assertEquals(-1, songs().highestDisplayOrder());
+        songs().save(song("One", false, 4));
+        songs().save(song("Two", true, 11));
+        songs().save(song("Three", false, 2));
+        assertEquals(11, songs().highestDisplayOrder(), "archived songs count too");
+    }
+
+    @Test
+    void theFilesOfManySongsComeInOneMapOldestFirst() {
+        // More songs than Firestore accepts in one "in" filter (30), so the store splits them
+        List<Song> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 35; i++) {
+            Song song = song("Song " + i, false, i);
+            songs().save(song);
+            many.add(song);
+        }
+        Song first = many.get(0);
+        Song last = many.get(34);
+        SongFile later = file(first, "later", 20);
+        SongFile earlier = file(first, "earlier", 10);
+        SongFile ofLast = file(last, "last", 5);
+        Song other = song("Not asked for", false, 99);
+        songs().save(other);
+        for (SongFile file : List.of(later, earlier, ofLast, file(other, "other", 1))) {
+            files().save(file);
+        }
+
+        var bySong = files().findBySongs(many.stream().map(Song::id).toList());
+        assertEquals(List.of(earlier, later), bySong.get(first.id()));
+        assertEquals(List.of(ofLast), bySong.get(last.id()));
+        assertEquals(2, bySong.size(), "songs without files and songs not asked for are absent");
+        assertTrue(files().findBySongs(List.of()).isEmpty());
+    }
+
+    @Test
     void findAllReturnsEverySongAndAnUnknownSongIsNotFound() {
         songs().save(song("One", false, 0));
         songs().save(song("Two", true, 1));
