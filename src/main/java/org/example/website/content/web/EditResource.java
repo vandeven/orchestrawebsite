@@ -1,7 +1,7 @@
 package org.example.website.content.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -14,16 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.example.website.accounts.api.login.CurrentUser;
-import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.content.api.images.ImageLibrary;
 import org.example.website.content.api.texts.EditableText;
 import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.support.AmsterdamTime;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
@@ -39,28 +38,14 @@ import org.jboss.resteasy.reactive.RestQuery;
 @Produces(MediaType.TEXT_HTML)
 public class EditResource {
 
-    @Inject
-    @Location("content/edit-list.html")
-    Template listPage;
-
-    @Inject
-    @Location("content/edit.html")
-    Template editPage;
-
-    @Inject
-    @Location("content/edit-preview.html")
-    Template previewPage;
-
-    @Inject
-    @Location("content/edit-clear.html")
-    Template clearPage;
+    private static final String HOME = "/edit";
 
     @Inject EditableTexts texts;
     @Inject ImageLibrary images;
     @Inject CurrentUser currentUser;
 
     /** The message after an action. Only a key from this list is accepted from the address. */
-    private record Notice(String text, boolean error) {}
+    record Notice(String text, boolean error) {}
 
     private static final Map<String, Notice> NOTICES =
             Map.of(
@@ -77,11 +62,47 @@ public class EditResource {
     /** One line of the list of texts. */
     public record Row(String key, String title, String shownOn, String changed) {}
 
+    // The pages (ARC-13): a misspelled or missing value is a build error. The file names have a
+    // hyphen, which the record names cannot have.
+
+    /** The list of texts. */
+    @CheckedTemplate(basePath = "content", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record editList(String currentPath, List<Row> rows, Notice notice)
+            implements TemplateInstance {}
+
+    /** The editor of one text. */
+    @CheckedTemplate(basePath = "content")
+    record edit(
+            String currentPath,
+            TextKey key,
+            String html,
+            Notice notice,
+            String imageBase,
+            List<ImageResource.Row> images)
+            implements TemplateInstance {}
+
+    /** The preview, which looks like the public page. */
+    @CheckedTemplate(basePath = "content", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record editPreview(
+            String currentPath,
+            TextKey key,
+            String title,
+            String html,
+            boolean empty,
+            String submitted)
+            implements TemplateInstance {}
+
+    /** Saving an empty text asks first (EDT-18). */
+    @CheckedTemplate(basePath = "content", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record editClear(String currentPath, TextKey key, String submitted)
+            implements TemplateInstance {}
+
     @GET
     public Response list(@RestQuery String notice) {
         List<Row> rows = new ArrayList<>();
+        Map<TextKey, EditableText> all = texts.getAll(TextKey.values()); // one read for all
         for (TextKey key : TextKey.values()) {
-            EditableText text = texts.get(key);
+            EditableText text = all.get(key);
             rows.add(
                     new Row(
                             key.key(),
@@ -91,11 +112,7 @@ public class EditResource {
                                     ? "Never changed"
                                     : AmsterdamTime.dateTime(text.changedAt())));
         }
-        return page(
-                listPage.data("currentPath", "/edit")
-                        .data("rows", rows)
-                        .data("notice", notice(notice)),
-                200);
+        return Pages.html(new editList(HOME, rows, notice(notice)));
     }
 
     @GET
@@ -122,15 +139,9 @@ public class EditResource {
         TextKey textKey = key(key);
         String html = htmlOf(body);
         String clean = texts.clean(html);
-        return page(
-                previewPage
-                        .data("currentPath", "/edit")
-                        .data("key", textKey)
-                        .data("title", previewTitle(textKey))
-                        .data("html", clean)
-                        .data("empty", clean.isBlank())
-                        .data("submitted", html),
-                200);
+        return Pages.html(
+                new editPreview(
+                        HOME, textKey, previewTitle(textKey), clean, clean.isBlank(), html));
     }
 
     // Saving: always cleaned on the server; an empty text is a clear and asks first (EDT-18)
@@ -143,16 +154,11 @@ public class EditResource {
         String html = htmlOf(body);
         String clean = texts.clean(html);
         if (clean.isBlank()) {
-            return page(
-                    clearPage
-                            .data("currentPath", "/edit")
-                            .data("key", textKey)
-                            .data("submitted", html),
-                    200);
+            return Pages.html(new editClear(HOME, textKey, html));
         }
         try {
-            texts.save(textKey, html, actor());
-            return redirect("/edit/" + textKey.key(), "saved");
+            texts.save(textKey, html, currentUser.require());
+            return Pages.seeOther(HOME + "/" + textKey.key(), "saved");
         } catch (InvalidInput e) {
             return editor(
                     textKey,
@@ -166,36 +172,22 @@ public class EditResource {
     @Path("{key}/clear")
     public Response clear(@RestPath String key) {
         TextKey textKey = key(key);
-        texts.clear(textKey, actor());
-        return redirect("/edit", "cleared");
+        texts.clear(textKey, currentUser.require());
+        return Pages.seeOther(HOME, "cleared");
     }
 
     // Helpers
 
     private Response editor(TextKey key, String html, Notice notice, int status) {
-        return page(
-                editPage.data("currentPath", "/edit")
-                        .data("key", key)
-                        .data("html", html)
-                        .data("notice", notice)
-                        .data("imageBase", images.baseUrl())
-                        .data("images", images.list().stream().map(ImageResource::row).toList()),
+        return Pages.html(
+                new edit(
+                        HOME,
+                        key,
+                        html,
+                        notice,
+                        images.baseUrl(),
+                        images.list().stream().map(ImageResource::row).toList()),
                 status);
-    }
-
-    private Response page(io.quarkus.qute.TemplateInstance template, int status) {
-        return Response.status(status)
-                .entity(template.render())
-                .type(MediaType.TEXT_HTML_TYPE)
-                .header("Cache-Control", "no-store")
-                .build();
-    }
-
-    private Response redirect(String path, String notice) {
-        return Response.status(Response.Status.SEE_OTHER)
-                .header("Location", path + "?notice=" + notice)
-                .header("Cache-Control", "no-store")
-                .build();
     }
 
     /**
@@ -231,9 +223,5 @@ public class EditResource {
             case AUDITION -> "Audition";
             case AGENDA -> "Agenda";
         };
-    }
-
-    private UserSummary actor() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in"));
     }
 }

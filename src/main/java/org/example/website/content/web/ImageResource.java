@@ -1,8 +1,7 @@
 package org.example.website.content.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
-import io.vertx.core.json.JsonObject;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -14,9 +13,7 @@ import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.example.website.accounts.api.login.CurrentUser;
-import org.example.website.accounts.api.users.UserSummary;
 import org.example.website.content.api.images.Image;
 import org.example.website.content.api.images.ImageInfo;
 import org.example.website.content.api.images.ImageLibrary;
@@ -24,9 +21,9 @@ import org.example.website.content.api.images.UploadTicket;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
-import org.example.website.platform.api.errors.AccessDenied;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
+import org.example.website.platform.api.pages.Pages;
 import org.example.website.platform.api.support.AmsterdamTime;
 import org.jboss.resteasy.reactive.RestPath;
 import org.jboss.resteasy.reactive.RestQuery;
@@ -39,14 +36,6 @@ import org.jboss.resteasy.reactive.RestQuery;
 @Path("/edit/images")
 @Access(AccessLevel.ADMIN)
 public class ImageResource {
-
-    @Inject
-    @Location("content/images.html")
-    Template overviewPage;
-
-    @Inject
-    @Location("content/image-delete.html")
-    Template deletePage;
 
     @Inject ImageLibrary library;
     @Inject CurrentUser currentUser;
@@ -69,6 +58,36 @@ public class ImageResource {
             boolean unused,
             String usedIn) {}
 
+    // The pages (ARC-13): a misspelled or missing value is a build error
+
+    /** The library with the form to add an image. */
+    @CheckedTemplate(basePath = "content")
+    record images(String currentPath, List<Row> rows, String notice, int altMax)
+            implements TemplateInstance {}
+
+    /** Deleting asks first and names the texts that still use the image (EDT-16). */
+    @CheckedTemplate(basePath = "content", defaultName = CheckedTemplate.HYPHENATED_ELEMENT_NAME)
+    record imageDelete(String currentPath, Row image, boolean used) implements TemplateInstance {}
+
+    // The JSON of the two upload requests (ARC-10), read by image-upload.js
+
+    /** Asking for an upload address. A missing size counts as no size. */
+    public record UploadRequest(String contentType, Long size) {}
+
+    /** The upload address, the headers the browser must send with it and the new image's ID. */
+    public record UploadResponse(String id, String uploadUrl, Map<String, String> headers) {
+
+        public UploadResponse {
+            headers = Map.copyOf(headers);
+        }
+    }
+
+    /** Reporting a finished upload, with the description. */
+    public record CompleteRequest(String contentType, String alt, Boolean decorative) {}
+
+    /** The image as the editor inserts it. */
+    public record CompleteResponse(String id, String url, String alt, int width, int height) {}
+
     @GET
     @Produces(MediaType.TEXT_HTML)
     public Response overview(@RestQuery String notice) {
@@ -76,14 +95,12 @@ public class ImageResource {
         for (ImageInfo info : library.list()) {
             rows.add(row(info));
         }
-        String html =
-                overviewPage
-                        .data("currentPath", "/edit")
-                        .data("rows", rows)
-                        .data("notice", notice == null ? null : NOTICES.get(notice))
-                        .data("altMax", ImageLibrary.ALT_MAX)
-                        .render();
-        return noStore(Response.ok(html, MediaType.TEXT_HTML_TYPE)).build();
+        return Pages.html(
+                new images(
+                        "/edit",
+                        rows,
+                        notice == null ? null : NOTICES.get(notice),
+                        ImageLibrary.ALT_MAX));
     }
 
     // The two requests of an upload (HOS-14): an address to upload to, and "it is there"
@@ -92,24 +109,21 @@ public class ImageResource {
     @Path("upload-url")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response uploadUrl(String body) {
+    public Response uploadUrl(UploadRequest request) {
+        UploadRequest asked = request == null ? new UploadRequest(null, null) : request;
         try {
-            JsonObject request = json(body);
             UploadTicket ticket =
                     library.requestUpload(
-                            request.getString("contentType"),
-                            request.getLong("size", -1L),
-                            actor());
-            JsonObject headers = new JsonObject();
-            ticket.headers().forEach(headers::put);
-            return json(
+                            asked.contentType(),
+                            asked.size() == null ? -1L : asked.size(),
+                            currentUser.require());
+            return Pages.json(
                     200,
-                    new JsonObject()
-                            .put("id", ticket.id().toString())
-                            .put("uploadUrl", ticket.uploadUrl())
-                            .put("headers", headers));
+                    new UploadResponse(
+                            ticket.id().toString(), ticket.uploadUrl(), ticket.headers()));
         } catch (InvalidInput e) {
-            return problem(e);
+            // The messages for images are fixed texts for people, never values
+            return Pages.jsonError(e.getMessage());
         }
     }
 
@@ -117,26 +131,26 @@ public class ImageResource {
     @Path("{id}/complete")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response complete(@RestPath String id, String body) {
+    public Response complete(@RestPath String id, CompleteRequest request) {
+        CompleteRequest done = request == null ? new CompleteRequest(null, null, null) : request;
         try {
-            JsonObject request = json(body);
             Image image =
                     library.complete(
-                            uuid(id),
-                            request.getString("contentType"),
-                            request.getString("alt"),
-                            Boolean.TRUE.equals(request.getBoolean("decorative")),
-                            actor());
-            return json(
+                            Pages.uuidOrNotFound(id),
+                            done.contentType(),
+                            done.alt(),
+                            Boolean.TRUE.equals(done.decorative()),
+                            currentUser.require());
+            return Pages.json(
                     200,
-                    new JsonObject()
-                            .put("id", image.id().toString())
-                            .put("url", image.url())
-                            .put("alt", image.alt())
-                            .put("width", image.width())
-                            .put("height", image.height()));
+                    new CompleteResponse(
+                            image.id().toString(),
+                            image.url(),
+                            image.alt(),
+                            image.width(),
+                            image.height()));
         } catch (InvalidInput e) {
-            return problem(e);
+            return Pages.jsonError(e.getMessage());
         }
     }
 
@@ -147,24 +161,16 @@ public class ImageResource {
     @Produces(MediaType.TEXT_HTML)
     public Response confirmDelete(@RestPath String id) {
         ImageInfo info =
-                library.find(uuid(id)).orElseThrow(() -> new ResourceNotFound("No such image"));
-        String html =
-                deletePage
-                        .data("currentPath", "/edit")
-                        .data("image", row(info))
-                        .data("used", !info.unused())
-                        .render();
-        return noStore(Response.ok(html, MediaType.TEXT_HTML_TYPE)).build();
+                library.find(Pages.uuidOrNotFound(id))
+                        .orElseThrow(() -> new ResourceNotFound("No such image"));
+        return Pages.html(new imageDelete("/edit", row(info), !info.unused()));
     }
 
     @POST
     @Path("{id}/delete")
     public Response delete(@RestPath String id) {
-        library.delete(uuid(id), actor());
-        return noStore(
-                        Response.status(Response.Status.SEE_OTHER)
-                                .header("Location", "/edit/images?notice=deleted"))
-                .build();
+        library.delete(Pages.uuidOrNotFound(id), currentUser.require());
+        return Pages.seeOther("/edit/images", "deleted");
     }
 
     // Helpers
@@ -190,42 +196,5 @@ public class ImageResource {
             return Math.max(1, Math.round(bytes / 1024.0)) + " KB";
         }
         return String.format(java.util.Locale.ENGLISH, "%.1f MB", bytes / (1024.0 * 1024.0));
-    }
-
-    private static JsonObject json(String body) {
-        try {
-            return new JsonObject(body == null ? "{}" : body);
-        } catch (RuntimeException e) {
-            throw new InvalidInput("The request is not valid");
-        }
-    }
-
-    private static UUID uuid(String id) {
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw new ResourceNotFound("No such image");
-        }
-    }
-
-    /** The messages of {@link InvalidInput} for images are fixed texts for people, never values. */
-    private static Response problem(InvalidInput e) {
-        return json(400, new JsonObject().put("error", e.getMessage()));
-    }
-
-    private static Response json(int status, JsonObject body) {
-        return noStore(
-                        Response.status(status)
-                                .entity(body.encode())
-                                .type(MediaType.APPLICATION_JSON))
-                .build();
-    }
-
-    private static Response.ResponseBuilder noStore(Response.ResponseBuilder builder) {
-        return builder.header("Cache-Control", "no-store");
-    }
-
-    private UserSummary actor() {
-        return currentUser.current().orElseThrow(() -> new AccessDenied("Not logged in"));
     }
 }

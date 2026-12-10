@@ -139,6 +139,7 @@ class ImagePagesTest {
                     "{\"contentType\":\"image/png\",\"size\":0}",
                     "{\"contentType\":\"image/png\",\"size\":10485761}",
                     "{\"contentType\":\"image/png\"}",
+                    "{\"contentType\":\"image/png\",\"size\":\"big\"}",
                     "{}",
                     "not json at all"
                 }) {
