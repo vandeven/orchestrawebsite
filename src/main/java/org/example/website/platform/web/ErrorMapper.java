@@ -1,7 +1,7 @@
 package org.example.website.platform.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
@@ -64,9 +64,20 @@ public class ErrorMapper {
                                 "This part of the website is not available right now. Please try again in a few minutes."
                             });
 
-    @Inject
-    @Location("platform/error.html")
-    Template errorPage;
+    /** The error page (ARC-13): a misspelled or missing value is a build error. */
+    @CheckedTemplate(basePath = "platform")
+    record error(
+            String name,
+            String assetVersion,
+            String foundationName,
+            String foundationAddress,
+            String foundationRegistration,
+            String foundationEmail,
+            String title,
+            String message,
+            String requestId,
+            String version)
+            implements TemplateInstance {}
 
     @Inject CurrentVertxRequest currentRequest;
 
@@ -149,21 +160,18 @@ public class ErrorMapper {
             return response.type(PROBLEM_JSON).entity(body).build();
         }
         String page =
-                errorPage
-                        .data("name", config.name())
-                        .data(
-                                "assetVersion",
+                new error(
+                                config.name(),
                                 java.net.URLEncoder.encode(
-                                        config.version(), java.nio.charset.StandardCharsets.UTF_8))
-                        .data("foundationName", legal.foundationName())
-                        .data("foundationAddress", legal.address())
-                        .data("foundationRegistration", legal.registrationNumber())
-                        .data("foundationEmail", legal.contactEmail())
-                        .data("status", status)
-                        .data("title", text[0])
-                        .data("message", text[1])
-                        .data("requestId", requestId)
-                        .data("version", status == 500 ? config.version() : null)
+                                        config.version(), java.nio.charset.StandardCharsets.UTF_8),
+                                legal.foundationName(),
+                                legal.address(),
+                                legal.registrationNumber(),
+                                legal.contactEmail(),
+                                text[0],
+                                text[1],
+                                requestId,
+                                status == 500 ? config.version() : null)
                         .render();
         return response.type(MediaType.TEXT_HTML_TYPE).entity(page).build();
     }

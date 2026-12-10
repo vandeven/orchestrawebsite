@@ -32,6 +32,7 @@ class SearchEnginesTest {
     void robotsBlocksTheSecureSectionAndPointsToTheSitemap() {
         Response response = given().get("/robots.txt");
         assertEquals(200, response.statusCode());
+        assertEquals("public, max-age=3600", response.header("Cache-Control"));
         assertTrue(response.contentType().startsWith("text/plain"));
         String text = response.asString();
         for (String blocked :

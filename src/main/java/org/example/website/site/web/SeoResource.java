@@ -17,6 +17,7 @@ import org.example.website.platform.api.LegalConfig;
 import org.example.website.platform.api.PlatformConfig;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
+import org.example.website.platform.api.pages.PublicCache;
 
 /**
  * What search engines and security researchers look for: {@code robots.txt}, {@code sitemap.xml}
@@ -24,6 +25,7 @@ import org.example.website.platform.api.access.AccessLevel;
  */
 @Path("/")
 @Access(AccessLevel.PUBLIC)
+@PublicCache(seconds = 3600)
 public class SeoResource {
 
     /** The public pages worth indexing. {@code /about} is not here: it moves to {@code /}. */
@@ -56,7 +58,7 @@ public class SeoResource {
             text.append("Disallow: ").append(path).append('\n');
         }
         text.append("\nSitemap: ").append(base()).append("/sitemap.xml\n");
-        return cached(text.toString());
+        return Response.ok(text.toString()).build();
     }
 
     @GET
@@ -86,7 +88,7 @@ public class SeoResource {
         } catch (XMLStreamException e) {
             throw new IllegalStateException("The sitemap could not be written", e);
         }
-        return cached(out.toString());
+        return Response.ok(out.toString()).build();
     }
 
     @GET
@@ -114,15 +116,11 @@ public class SeoResource {
                         + "Canonical: "
                         + base()
                         + "/.well-known/security.txt\n";
-        return cached(text);
+        return Response.ok(text).build();
     }
 
     private String base() {
         String base = config.publicBaseUrl();
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
-    }
-
-    private static Response cached(String body) {
-        return Response.ok(body).header("Cache-Control", "public, max-age=3600").build();
     }
 }
