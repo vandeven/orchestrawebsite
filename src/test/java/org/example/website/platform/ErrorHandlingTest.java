@@ -33,6 +33,17 @@ class ErrorHandlingTest {
         "/does-not-exist,404,Page not found"
     })
     void browsersGetAFriendlyPageWithTheRequestId(String path, int status, String title) {
+        assertFriendlyPage(path, status, title);
+    }
+
+    @Test
+    void anErrorOnAPageThatMayBeCachedIsNeverCached() {
+        // @PublicCache only applies to a 200; the error page keeps its no-store (SIM-8)
+        assertFriendlyPage(
+                "/test-only/errors/cacheable-but-failing", 503, "Temporarily unavailable");
+    }
+
+    private static void assertFriendlyPage(String path, int status, String title) {
         Response response = given().accept("text/html").get(path);
         response.then()
                 .statusCode(status)
