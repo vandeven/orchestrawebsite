@@ -241,6 +241,12 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 - The user confirmation page no longer gets the user's address as a separate value: the template never used it (the text names the user).
 - No accounts test changed.
 
+**As built, part 3: `content` (2026-12-10).**
+- The edit pages (`edit-list`, `edit`, `edit-preview`, `edit-clear`) and the image library (`images`, `image-delete`) are template records; the hyphenated file names use `HYPHENATED_ELEMENT_NAME`, as in `accounts`.
+- The image upload endpoints take and return records with the same field names as before (`contentType`, `size`, `alt`, `decorative`; `id`, `uploadUrl`, `headers`, `url`, `width`, `height`), so `image-upload.js` did not change. A value of the wrong kind now gets `400` with `{"error": …}` from `ErrorMapper`; `ImagePagesTest` got that case.
+- The list of texts reads the four texts in one request (`EditableTexts.getAll`), as the image library already does.
+- The text body of the editor stays a plain text body (`html=…`): it is not JSON, and a form field is limited to 2 KB.
+
 ## Later
 The smaller findings of the review are planned separately, after SIM-8:
 - ~~`SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.~~ Done 2026-12-04 with the narrower database reads (`SongManagement.songOf`).
@@ -252,4 +258,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - ~~`demo/` (a second user interface to keep in step)~~ (deleted 2026-12-04), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts, `songs` and `accounts` done, `content` and `site` to do.
+Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts, `songs`, `accounts` and `content` done, `site` to do.
