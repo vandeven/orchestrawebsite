@@ -247,6 +247,13 @@ What changes for the user: the waits are no longer 1, 2, 4, 8 seconds and so on,
 - The list of texts reads the four texts in one request (`EditableTexts.getAll`), as the image library already does.
 - The text body of the editor stays a plain text body (`html=…`): it is not JSON, and a form field is limited to 2 KB.
 
+**As built, part 4: `site` (2026-12-10).**
+- The public pages are cacheable, unlike all other pages, so a second marker joined `@NoStore`: `@PublicCache(seconds)` in `platform.api.pages`, on a class or a method (the method wins). `PrivateCacheFilter` now decides every `Cache-Control`: login needed or logged in → `private, no-store`; `@NoStore` → `no-store`; `@PublicCache` and status 200 → `public, max-age=…` with `Vary: Cookie`. An error on a cacheable page keeps the `no-store` of the error page (new test, checked by removing the status condition).
+- About, agenda and the legal pages use 60 seconds; `robots.txt`, the sitemap and `security.txt` an hour, as before (they now also say `Vary: Cookie`). The become-a-member page is `@PublicCache` for the `GET` and `@NoStore` for the form's answers.
+- The error page in `ErrorMapper` is a template record too, so every template is rendered through a record. `ErrorMapper` still sets `no-store` itself: it is the platform's one place for error responses.
+- The access filter's redirect to the login page uses `Pages.seeOther`.
+- Only `BrevoClient` still uses `JsonObject`: it is the client of the mail API, not a web endpoint.
+
 ## Later
 The smaller findings of the review are planned separately, after SIM-8:
 - ~~`SongManagementResource.songOf()` reads every song and its files to find the song of one file; it should read the file.~~ Done 2026-12-04 with the narrower database reads (`SongManagement.songOf`).
@@ -258,4 +265,4 @@ The smaller findings of the review are planned separately, after SIM-8:
 - ~~`demo/` (a second user interface to keep in step)~~ (deleted 2026-12-04), the duplicate `docs/overview-updated.pdf`, and requirement explanations repeated in code comments.
 
 ## Status
-Agreed 2026-12-03. SIM-1 to SIM-7 done (2026-12-04; SIM-4 still needs the check against the real buckets after the deployment); SIM-8 in progress: the shared parts, `songs`, `accounts` and `content` done, `site` to do.
+Agreed 2026-12-03. SIM-1 to SIM-8 done (SIM-1 to SIM-7 on 2026-12-04, SIM-8 on 2026-12-10; SIM-4 still needs the check against the real buckets after the deployment). The "Later" list remains.

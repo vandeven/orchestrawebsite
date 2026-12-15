@@ -12,6 +12,7 @@ import org.example.website.platform.api.errors.Conflict;
 import org.example.website.platform.api.errors.InvalidInput;
 import org.example.website.platform.api.errors.ResourceNotFound;
 import org.example.website.platform.api.errors.ServiceUnavailable;
+import org.example.website.platform.api.pages.PublicCache;
 
 /** Test only: endpoints that fail in every way the website must handle. */
 @Path("/test-only/errors")
@@ -46,6 +47,15 @@ public class ErrorProbeResource {
     @Produces({MediaType.TEXT_HTML, MediaType.APPLICATION_JSON})
     public String conflict() {
         throw new Conflict(SECRET);
+    }
+
+    /** A page that may be cached when it works, but fails. */
+    @GET
+    @Path("cacheable-but-failing")
+    @PublicCache(seconds = 60)
+    @Produces({MediaType.TEXT_HTML, MediaType.APPLICATION_JSON})
+    public String cacheableButFailing() {
+        throw new ServiceUnavailable(SECRET);
     }
 
     @GET

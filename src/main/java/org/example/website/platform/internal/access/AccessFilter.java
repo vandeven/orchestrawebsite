@@ -4,7 +4,6 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ResourceInfo;
-import jakarta.ws.rs.core.Response;
 import java.lang.reflect.Method;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +11,7 @@ import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
 import org.example.website.platform.api.access.VisitorAccess;
 import org.example.website.platform.api.errors.AccessDenied;
+import org.example.website.platform.api.pages.Pages;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 
@@ -46,10 +46,7 @@ public class AccessFilter {
         if (anonymous && (method.equals("GET") || method.equals("HEAD"))) {
             // The address is a plain relative path: it is not resolved against the request, so a
             // forged Host header cannot end up in it.
-            throw new WebApplicationException(
-                    Response.status(Response.Status.SEE_OTHER)
-                            .header("Location", loginAddress(request))
-                            .build());
+            throw new WebApplicationException(Pages.seeOther(loginAddress(request)));
         }
         throw new AccessDenied("Level " + actual + " is below " + required);
     }

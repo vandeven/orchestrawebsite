@@ -1,7 +1,7 @@
 package org.example.website.site.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -14,6 +14,8 @@ import org.example.website.content.api.texts.EditableTexts;
 import org.example.website.content.api.texts.TextKey;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
+import org.example.website.platform.api.pages.Pages;
+import org.example.website.platform.api.pages.PublicCache;
 
 /**
  * The About page, the home page of the website (ABO-1 to ABO-8): one editable text under a fixed
@@ -24,24 +26,22 @@ import org.example.website.platform.api.access.AccessLevel;
 public class AboutResource {
 
     /** Short browser cache for anonymous visitors (ABO-7). Logged-in visitors get no-store. */
-    static final String PUBLIC_CACHE = "public, max-age=60";
+    static final int PUBLIC_SECONDS = 60;
 
-    @Inject
-    @Location("site/about.html")
-    Template about;
+    /** The page (ARC-13): a misspelled or missing value is a build error. */
+    @CheckedTemplate(basePath = "site")
+    record about(String currentPath, EditableText text) implements TemplateInstance {}
 
     @Inject EditableTexts texts;
 
     @GET
     @Produces(MediaType.TEXT_HTML)
+    @PublicCache(seconds = PUBLIC_SECONDS)
     public Response home() {
-        EditableText text = texts.get(TextKey.ABOUT);
-        return Response.ok(about.data("currentPath", "/").data("text", text))
-                .header("Cache-Control", PUBLIC_CACHE)
-                .header("Vary", "Cookie")
-                .build();
+        return Pages.html(new about("/", texts.get(TextKey.ABOUT)));
     }
 
+    /** A permanent move, unlike the "see other" of {@link Pages}. */
     @GET
     @Path("about")
     public Response oldAddress() {

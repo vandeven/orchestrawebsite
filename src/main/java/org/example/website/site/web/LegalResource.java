@@ -1,7 +1,7 @@
 package org.example.website.site.web;
 
-import io.quarkus.qute.Location;
-import io.quarkus.qute.Template;
+import io.quarkus.qute.CheckedTemplate;
+import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -18,6 +18,8 @@ import org.example.website.accounts.api.recovery.RecoveryService;
 import org.example.website.platform.api.LegalConfig;
 import org.example.website.platform.api.access.Access;
 import org.example.website.platform.api.access.AccessLevel;
+import org.example.website.platform.api.pages.Pages;
+import org.example.website.platform.api.pages.PublicCache;
 
 /**
  * The privacy, cookies and terms of use pages (LEG-1 to LEG-10). The texts are in the templates, in
@@ -27,6 +29,7 @@ import org.example.website.platform.api.access.AccessLevel;
 @Path("/")
 @Access(AccessLevel.PUBLIC)
 @Produces(MediaType.TEXT_HTML)
+@PublicCache(seconds = AboutResource.PUBLIC_SECONDS)
 public class LegalResource {
 
     /** The date the texts were last changed. Change it with the text (LEG-2). */
@@ -41,46 +44,39 @@ public class LegalResource {
     /** One line of the retention table (LEG-4). */
     public record Retention(String data, String kept) {}
 
-    @Inject
-    @Location("site/privacy.html")
-    Template privacy;
+    // The pages (ARC-13): a misspelled or missing value is a build error
 
-    @Inject
-    @Location("site/cookies.html")
-    Template cookies;
+    @CheckedTemplate(basePath = "site")
+    record privacy(
+            String currentPath, String updated, String privacyEmail, List<Retention> retention)
+            implements TemplateInstance {}
 
-    @Inject
-    @Location("site/terms.html")
-    Template terms;
+    @CheckedTemplate(basePath = "site")
+    record cookies(String currentPath, String updated, List<CookieInfo> cookies)
+            implements TemplateInstance {}
+
+    @CheckedTemplate(basePath = "site")
+    record terms(String currentPath, String updated) implements TemplateInstance {}
 
     @Inject LegalConfig legal;
 
     @GET
     @Path("privacy")
     public Response privacy() {
-        return page(
-                privacy.data("currentPath", "/privacy")
-                        .data("updated", UPDATED.format(DATE))
-                        .data("privacyEmail", legal.privacyEmail())
-                        .data("retention", retention())
-                        .render());
+        return Pages.html(
+                new privacy("/privacy", UPDATED.format(DATE), legal.privacyEmail(), retention()));
     }
 
     @GET
     @Path("cookies")
     public Response cookies() {
-        return page(
-                cookies.data("currentPath", "/cookies")
-                        .data("updated", UPDATED.format(DATE))
-                        .data("cookies", cookieList())
-                        .render());
+        return Pages.html(new cookies("/cookies", UPDATED.format(DATE), cookieList()));
     }
 
     @GET
     @Path("terms")
     public Response terms() {
-        return page(
-                terms.data("currentPath", "/terms").data("updated", UPDATED.format(DATE)).render());
+        return Pages.html(new terms("/terms", UPDATED.format(DATE)));
     }
 
     /** The cookies, with lifetimes from the values the application really uses. */
@@ -121,12 +117,5 @@ public class LegalResource {
             return days + (days == 1 ? " day" : " days");
         }
         return hours + (hours == 1 ? " hour" : " hours");
-    }
-
-    private Response page(String html) {
-        return Response.ok(html, MediaType.TEXT_HTML_TYPE)
-                .header("Cache-Control", AboutResource.PUBLIC_CACHE)
-                .header("Vary", "Cookie")
-                .build();
     }
 }
